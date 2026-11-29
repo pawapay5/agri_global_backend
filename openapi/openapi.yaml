@@ -3895,7 +3895,7 @@ components:
         terms: { type: array, maxItems: 5, items: { $ref: "#/components/schemas/Incoterm" }, examples: [[FOB, CIF]] }
         port: { type: [string, "null"], maxLength: 80, examples: [Tema], description: Required for FOB and CIF }
         documents: { type: array, items: { type: string, enum: [phytosanitary, certificate_of_origin, quality_certificate, fumigation, organic] }, examples: [[phytosanitary, certificate_of_origin]] }
-        minQuantity: { oneOf: [{ $ref: "#/components/schemas/Decimal" }, { type: "null" }], description: Smallest export order, in the listing unit }
+        minQuantity: { oneOf: [{ $ref: "#/components/schemas/Decimal" }, { type: "null" }], description: "Smallest export order, in the listing unit" }
     Incoterm: { type: string, enum: [EXW, FCA, FOB, CIF, DAP], description: "Incoterms 2020: EXW/FCA the buyer's agent collects; FOB the seller loads at the named port; CIF/DAP the seller pays freight to the buyer's port or address" }
     Listing:
       type: object

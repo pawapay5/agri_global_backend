@@ -5100,7 +5100,7 @@ export interface components {
              *     ]
              */
             documents?: ("phytosanitary" | "certificate_of_origin" | "quality_certificate" | "fumigation" | "organic")[];
-            /** @description Smallest export order */
+            /** @description Smallest export order, in the listing unit */
             minQuantity?: components["schemas"]["Decimal"] | null;
         };
         /**

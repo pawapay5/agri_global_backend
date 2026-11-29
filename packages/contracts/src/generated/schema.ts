@@ -902,6 +902,93 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/assistant/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether the assistant is on, which languages it speaks, and today's usage. */
+        get: operations["assistant_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assistant/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The latest conversation (or a given one), oldest first, up to 50 messages. */
+        get: operations["assistant_history"];
+        put?: never;
+        /** Ask a question by text or a voice recording (local languages only). The answer uses only AgriPrice data; every price or forecast it quotes is returned in facts. Counts towards the daily limit. */
+        post: operations["assistant_ask"];
+        /** Delete all of my assistant conversations and their audio. */
+        delete: operations["assistant_clear"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assistant/messages/{id}/audio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The answer read aloud in the farmer's language (generated on first play). */
+        get: operations["assistant_audio"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assistant/translate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Translate text between English and Twi, Fante, Ewe, Ga or Dagbani (two local languages go through English). */
+        post: operations["assistant_translate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/fx/rates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Indicative daily exchange rates from one currency to every supported currency (cross-calculated through USD). For showing amounts only; charges are made in the order currency. */
+        get: operations["fx_rates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/insights/seasonal": {
         parameters: {
             query?: never;
@@ -1547,7 +1634,8 @@ export interface paths {
         };
         get: operations["admin_users_list"];
         put?: never;
-        post?: never;
+        /** Add a person and email them an invitation to set their password. Admins can give any role and country; org admins only everyday roles and enumerators, in their own country. */
+        post: operations["admin_users_create"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1614,6 +1702,90 @@ export interface paths {
         get: operations["admin_audit_log"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/stats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Exact totals for the admin overview charts. Org admins see their own country; moderation, dispute and payout queues are null for them. */
+        get: operations["admin_stats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/buyers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Business checks from buyers. Document links expire after five minutes; views are audited. */
+        get: operations["admin_buyers_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/buyers/{userId}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["admin_buyers_decide"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/kyc": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Seller applications. Admins see every country, org admins their own. Document links expire after five minutes; every view is audited. */
+        get: operations["admin_kyc_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/kyc/{userId}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve or reject a pending seller application. A rejection needs a reason, which is sent to the applicant. */
+        post: operations["admin_kyc_decide"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1726,6 +1898,109 @@ export interface paths {
         get: operations["admin_reconciliation"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/org": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's organisation, with seat usage and the caller's role in it. */
+        get: operations["org_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Rename the organisation (organisation admins only). */
+        patch: operations["org_update"];
+        trace?: never;
+    };
+    "/v1/org/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["org_members_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/org/members/{userId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a member (admins only), or leave when userId is the caller. The last admin can't leave. */
+        delete: operations["org_members_remove"];
+        options?: never;
+        head?: never;
+        /** Change a member's role (admins only). The last admin can't be demoted. */
+        patch: operations["org_members_update"];
+        trace?: never;
+    };
+    "/v1/org/invites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pending invitations (admins only). */
+        get: operations["org_invites_list"];
+        put?: never;
+        /** Invite by email (admins only). Uses a seat when accepted; 409 seats_full when none are left. */
+        post: operations["org_invites_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/org/invites/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["org_invites_revoke"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/org/invites/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Accept an invitation with the token from the email. The caller's email must match the invitation. */
+        post: operations["org_invites_accept"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1988,7 +2263,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Submit KYC (Ghana Card / national ID number and selfie). Verification is delegated to the KYC provider and the result arrives by webhook. */
+        /** Apply to sell. Sends an ID document photo, a selfie and the ID number for review. Allowed when no application is pending or the last one was rejected. The ID number is encrypted at rest; both photos are kept private. */
         post: operations["market_seller_kyc"];
         delete?: never;
         options?: never;
@@ -2207,6 +2482,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/marketplace/orders/{id}/shipment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Seller (or admin) records carrier and tracking; the buyer is notified. Export orders need this before they can be marked shipped. */
+        put: operations["market_order_shipment"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/marketplace/orders/{id}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a trade document (PDF or image, up to 10 MB). Stored privately; the other party is notified. */
+        post: operations["market_order_document_upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/marketplace/orders/{id}/documents/{docId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A five-minute download link, for the buyer, the seller and admins only. */
+        get: operations["market_order_document_link"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/marketplace/buyer-verification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["market_buyer_verification_get"];
+        put?: never;
+        /** Send company details for the business check large orders need. Allowed when none is pending or the last was rejected. */
+        post: operations["market_buyer_verification_submit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/marketplace/cart": {
         parameters: {
             query?: never;
@@ -2249,6 +2592,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
+        /** Remove a listing from the cart. The path id is the listing id (CartItem.listingId). */
         delete: operations["market_cart_remove"];
         options?: never;
         head?: never;
@@ -2953,9 +3297,18 @@ export interface components {
             };
             version?: string;
         };
-        /** @description Decimal number encoded as string */
+        /**
+         * @description Decimal number encoded as string
+         * @example 14.20
+         */
         Decimal: string;
-        /** @description Map of BCP-47 locale → text */
+        /**
+         * @description Map of BCP-47 locale → text
+         * @example {
+         *       "en": "Tomato",
+         *       "fr": "Tomate"
+         *     }
+         */
         LocalizedText: {
             [key: string]: string;
         };
@@ -2974,8 +3327,12 @@ export interface components {
         NotificationCategory: "price_alert" | "market_update" | "weather" | "system" | "weekly_insight";
         Money: {
             amount: components["schemas"]["Decimal"];
+            /** @example GHS */
             currency: string;
-            /** @description Unit code */
+            /**
+             * @description Unit code
+             * @example kg
+             */
             unit: string;
         };
         /** @description Observed value as recorded plus the value in the caller's display currency and unit. */
@@ -3018,7 +3375,10 @@ export interface components {
             email: string;
             password: string;
             fullName: string;
+            /** @description The market they use (a country AgriPrice covers) */
             country: string;
+            /** @description Where they live (any country) */
+            residenceCountry?: string;
             role?: components["schemas"]["Role"];
             locale?: string;
             /** @constant */
@@ -3076,15 +3436,26 @@ export interface components {
         TokenPair: {
             /** @constant */
             tokenType: "Bearer";
+            /** @example eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJyb2xlIjoiZmFybWVyIiwiY291bnRyeSI6IkdIIiwiaXNzIjoiYWdyaXByaWNlIiwiZXhwIjo0MTAyNDQ0ODAwfQ.mock-signature */
             accessToken: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @example 2099-12-31T23:59:59Z
+             */
             accessTokenExpiresAt: string;
+            /** @example mock-refresh-token */
             refreshToken: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @example 2099-12-31T23:59:59Z
+             */
             refreshTokenExpiresAt: string;
         };
         AuthResult: {
-            /** @enum {string} */
+            /**
+             * @example authenticated
+             * @enum {string}
+             */
             status: "authenticated" | "mfa_required" | "verification_required";
             tokens?: components["schemas"]["TokenPair"];
             /** @description Short-lived token for /v1/auth/mfa/verify */
@@ -3137,17 +3508,32 @@ export interface components {
             appVersion?: string;
         };
         User: {
-            /** Format: uuid */
+            /**
+             * Format: uuid
+             * @example 00000000-0000-4000-8000-000000000001
+             */
             id: string;
-            /** Format: email */
+            /**
+             * Format: email
+             * @example ama@example.com
+             */
             email?: string | null;
+            /** @example +233241234567 */
             phone?: string | null;
+            /** @example true */
             emailVerified: boolean;
             phoneVerified: boolean;
+            /** @example Ama Mensah */
             fullName?: string | null;
             avatarUrl?: string | null;
             role: components["schemas"]["Role"];
+            /** @example GH */
             country: string;
+            /**
+             * @description Where the person lives
+             * @example GH
+             */
+            residenceCountry?: string;
             /** Format: uuid */
             organisationId?: string | null;
             totpEnabled: boolean;
@@ -3164,6 +3550,7 @@ export interface components {
              */
             role?: "farmer" | "trader" | "consumer" | "researcher" | "student" | "policymaker";
             country?: string;
+            residenceCountry?: string;
             /** Format: uri */
             avatarUrl?: string | null;
         };
@@ -3279,6 +3666,11 @@ export interface components {
             /** Format: uuid */
             id: string;
             country: string;
+            /**
+             * @description Stable market code from the country pack (e.g. kumasi_central); used in public URLs
+             * @example kumasi_central
+             */
+            code: string;
             /** Format: uuid */
             regionId?: string | null;
             regionName?: components["schemas"]["LocalizedText"];
@@ -3526,21 +3918,34 @@ export interface components {
             /** Format: uuid */
             commodityId: string;
             commodityName: components["schemas"]["LocalizedText"];
+            /** @example 4.2 */
             changePct: number;
             current: components["schemas"]["Decimal"];
             previous: components["schemas"]["Decimal"];
+            /** @example GHS */
             currency: string;
+            /** @example kg */
             unit: string;
+            /** @example 12 */
             marketsReporting?: number;
         };
         DashboardSnapshot: {
+            /** @example GH */
             country: string;
+            /** @example 24 */
             commodities: number;
+            /** @example 38 */
             markets: number;
+            /** @example 16 */
             regions: number;
+            /** @example 18420 */
             priceRecords: number;
+            /** @example 612 */
             priceRecordsLast7d?: number;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @example 2026-11-24T08:30:00Z
+             */
             lastUpdatedAt: null | string;
         };
         /** @enum {string} */
@@ -3765,7 +4170,10 @@ export interface components {
             priceType?: components["schemas"]["PriceType"];
             condition: components["schemas"]["AlertCondition"];
             threshold: components["schemas"]["Decimal"];
-            /** @description Required for above/below; defaults to user preference */
+            /**
+             * @description Required for above/below; defaults to user preference
+             * @example GHS
+             */
             thresholdCurrency?: string;
             /** @description Required for above/below; defaults to user preference */
             thresholdUnit?: string;
@@ -4117,6 +4525,20 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        AdminUserCreate: {
+            /** @example Ama Mensah */
+            fullName: string;
+            /**
+             * Format: email
+             * @example ama@example.com
+             */
+            email: string;
+            /** @example +233200000000 */
+            phone?: string;
+            role: components["schemas"]["Role"];
+            /** @description Admins only; org admins always add people to their own country */
+            country?: string;
+        };
         AdminUserUpdate: {
             role?: components["schemas"]["Role"];
             /** Format: uuid */
@@ -4147,10 +4569,72 @@ export interface components {
             refundAmount?: components["schemas"]["Decimal"];
             note?: string;
         };
+        /**
+         * @description admin = the org_admin user role within this organisation
+         * @enum {string}
+         */
+        OrgRole: "admin" | "member";
+        Organisation: {
+            /** Format: uuid */
+            id: string;
+            /** @example Ashanti Growers Cooperative */
+            name: string;
+            /** @enum {string} */
+            type: "agency" | "ngo" | "cooperative" | "research" | "company" | "government";
+            /** @example GH */
+            country?: string | null;
+            myRole: components["schemas"]["OrgRole"];
+            seats: {
+                /** @example 4 */
+                used: number;
+                /** @example 10 */
+                max: number;
+                pendingInvites?: number;
+            };
+            /** @enum {string} */
+            plan?: "free" | "premium" | "organisation";
+            /** Format: date-time */
+            createdAt?: string;
+        };
+        OrganisationUpdate: {
+            name: string;
+        };
+        OrgMember: {
+            /** Format: uuid */
+            userId: string;
+            /** @example Ama Mensah */
+            name?: string | null;
+            /** Format: email */
+            email?: string | null;
+            role: components["schemas"]["OrgRole"];
+            /** Format: date-time */
+            joinedAt: string;
+            /** Format: date-time */
+            lastActiveAt?: string | null;
+        };
+        OrgInvite: {
+            /** Format: uuid */
+            id: string;
+            /** Format: email */
+            email: string;
+            role: components["schemas"]["OrgRole"];
+            invitedBy?: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        OrgInviteCreate: {
+            /** Format: email */
+            email: string;
+            role: components["schemas"]["OrgRole"];
+        };
         ApiKey: {
             /** Format: uuid */
             id?: string;
+            /** @example Reporting dashboard */
             name?: string;
+            /** @example apk_live_7Qm2 */
             prefix?: string;
             scopes?: string[];
             /** Format: date-time */
@@ -4161,7 +4645,10 @@ export interface components {
             usedToday?: number;
         };
         ApiKeyCreated: components["schemas"]["ApiKey"] & {
-            /** @description Shown once. Send as the X-API-Key header. */
+            /**
+             * @description Shown once. Send as the X-API-Key header.
+             * @example apk_live_7Qm2pX9vT4rL8sN1cB6dF0hJwE5kY3uA
+             */
             secret: string;
         };
         PublicPricePage: {
@@ -4263,7 +4750,264 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /**
+         * @description Khaya language codes: Twi, Fante, Ewe, Ga, Dagbani; eng = English
+         * @enum {string}
+         */
+        AssistantLanguage: "twi" | "fat" | "ewe" | "gaa" | "dag" | "eng";
+        AssistantStatus: {
+            enabled: boolean;
+            /** @description Whether local languages are available */
+            translation: boolean;
+            languages: {
+                code: components["schemas"]["AssistantLanguage"];
+                /** @example Twi */
+                name: string;
+                voice: boolean;
+            }[];
+            /** @example 20 */
+            dailyLimit: number;
+            /** @example 3 */
+            usedToday: number;
+            /** @example 90 */
+            retentionDays: number;
+        };
+        AssistantAsk: {
+            language: components["schemas"]["AssistantLanguage"];
+            /** @example Aburow boɔ yɛ sɛn wɔ Techiman? */
+            text: string;
+            /** Format: uuid */
+            conversationId?: string;
+        };
+        /** @description A figure the answer used, exactly as AgriPrice holds it. kind=price has market, amount, observedAt; kind=forecast has place, horizonMonths, targetDate, low, mid, high. */
+        AssistantFact: {
+            /** @enum {string} */
+            kind: "price" | "forecast";
+            /** @example Maize */
+            commodity: string;
+            /** @example Techiman */
+            market?: string;
+            place?: string;
+            /** @example wholesale */
+            priceType?: string;
+            /** @example 4.20 */
+            amount?: string;
+            /** @example GHS */
+            currency?: string;
+            /** @example kg */
+            unit?: string;
+            /** Format: date */
+            observedAt?: string;
+            changePctWoW?: null | number;
+            horizonMonths?: number;
+            /** Format: date */
+            targetDate?: string;
+            low?: string;
+            mid?: string;
+            high?: string;
+            confidence?: null | string;
+        };
+        AssistantMessage: {
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            conversationId: string;
+            language: components["schemas"]["AssistantLanguage"];
+            /** @enum {string} */
+            inputMode: "text" | "voice";
+            /** @example Aburow boɔ yɛ sɛn wɔ Techiman? */
+            question: string;
+            /** @example How much is maize in Techiman? */
+            questionEnglish: string;
+            /** @example Aburow yɛ GHS 4.20 kilo biara wɔ Techiman. */
+            answer: string;
+            /** @example Maize is GHS 4.20 per kg in Techiman, seen on 20 November. */
+            answerEnglish: string;
+            translated: boolean;
+            /** @description False when the translation lost or changed a figure; show the facts prominently. */
+            numbersPreserved: boolean;
+            facts: components["schemas"]["AssistantFact"][];
+            hasVoice: boolean;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        AdminStats: {
+            /** @enum {integer} */
+            days: 7 | 30 | 90;
+            /** @example GH */
+            country: null | string;
+            /** Format: date-time */
+            generatedAt: string;
+            queues: {
+                /** @example 14 */
+                pricesPending: number;
+                /** @example 3 */
+                pricesFlagged: number;
+                /** @example 5 */
+                sellerApplications: number;
+                /** @example 2 */
+                moderationOpen: null | number;
+                /** @example 1 */
+                disputesOpen: null | number;
+                /** @example 4 */
+                payoutsPending: null | number;
+            };
+            users: {
+                /** @example 1840 */
+                total: number;
+                /** @example 126 */
+                newInPeriod: number;
+                byRole: {
+                    role: components["schemas"]["Role"];
+                    /** @example 920 */
+                    count: number;
+                }[];
+            };
+            signups: {
+                /** Format: date */
+                date: string;
+                /** @example 12 */
+                count: number;
+            }[];
+            prices: {
+                /** Format: date */
+                date: string;
+                /** @example 40 */
+                approved: number;
+                /** @example 6 */
+                pending: number;
+                /** @example 2 */
+                flagged: number;
+                /** @example 1 */
+                rejected: number;
+            }[];
+            orders: {
+                byStatus: {
+                    /** @example completed */
+                    status: string;
+                    /** @example 18 */
+                    count: number;
+                }[];
+                perDay: {
+                    /** Format: date */
+                    date: string;
+                    /** @example 12 */
+                    count: number;
+                }[];
+            };
+            forecastConfidence: {
+                /** @example 3 */
+                horizonMonths: number;
+                /** @example medium */
+                confidence: string;
+                /** @example 24 */
+                count: number;
+            }[];
+        };
+        BuyerVerification: {
+            /** @enum {string} */
+            status: "none" | "pending" | "verified" | "rejected";
+            /** @example Rotterdam Foods BV */
+            companyName?: string;
+            /** @example KVK 12345678 */
+            registrationNumber?: string;
+            /** @example NL */
+            companyCountry?: string;
+            website?: null | string;
+            importLicence?: null | string;
+            /** Format: date-time */
+            submittedAt?: string;
+            rejectionReason?: null | string;
+        };
+        BuyerApplication: {
+            /** Format: uuid */
+            userId: string;
+            /** @example Pieter de Vries */
+            fullName?: null | string;
+            /** @example pieter@example.com */
+            email?: null | string;
+            phone?: null | string;
+            /** @example NL */
+            residence?: null | string;
+            /** @enum {string} */
+            status: "pending" | "verified" | "rejected";
+            /** @example Rotterdam Foods BV */
+            companyName: string;
+            /** @example KVK 12345678 */
+            registrationNumber: string;
+            /** @example NL */
+            companyCountry: string;
+            website?: null | string;
+            importLicence?: null | string;
+            /**
+             * Format: uri
+             * @example https://example.com/reg.pdf
+             */
+            registrationDocUrl: string;
+            /** Format: uri */
+            licenceDocUrl?: null | string;
+            /** Format: date-time */
+            submittedAt: string;
+            /** Format: date-time */
+            reviewedAt?: null | string;
+            reviewedBy?: null | string;
+            rejectionReason?: null | string;
+        };
+        KycApplication: {
+            /** Format: uuid */
+            userId: string;
+            /** @example Ama's Farm */
+            displayName: string;
+            /** @example Ama Mensah */
+            fullName: null | string;
+            /** @example ama@example.com */
+            email: null | string;
+            /** @example +233200000000 */
+            phone: null | string;
+            /** @example GH */
+            country: string;
+            /** @enum {string} */
+            status: "pending" | "verified" | "rejected";
+            /** @enum {null|string} */
+            idType: "national_id" | "passport" | "voter_id" | "drivers_licence" | null;
+            /** @example GHA-000000000-0 */
+            idNumber: null | string;
+            /** @example ••••••••00-0 */
+            idNumberMasked: null | string;
+            /**
+             * Format: uri
+             * @example https://example.com/kyc/id.webp
+             */
+            idPhotoUrl: null | string;
+            /**
+             * Format: uri
+             * @example https://example.com/kyc/selfie.webp
+             */
+            selfieUrl: null | string;
+            /** @example 300 */
+            linksExpireInSeconds: number;
+            /** Format: date-time */
+            submittedAt: null | string;
+            /** Format: date-time */
+            reviewedAt: null | string;
+            reviewedBy: null | string;
+            rejectionReason: null | string;
+        };
         SellerProfile: {
+            /** @description Public track record over the last 12 months (public profile only) */
+            trust?: {
+                /** @example 18 */
+                completedOrders?: number;
+                /** @example 4 */
+                exportOrdersCompleted?: number;
+                /**
+                 * @description Shown once the seller has at least 5 orders
+                 * @example 5
+                 */
+                disputeRatePct?: null | number;
+                /** Format: date */
+                memberSince?: string;
+            };
             /** Format: uuid */
             userId?: string;
             displayName?: string;
@@ -4277,6 +5021,13 @@ export interface components {
              * @enum {string}
              */
             kycStatus?: "none" | "pending" | "verified" | "rejected";
+            /**
+             * Format: date-time
+             * @description Only visible to the owner
+             */
+            kycSubmittedAt?: null | string;
+            /** @description Why the last application was rejected. Only visible to the owner. */
+            kycRejectionReason?: null | string;
             rating?: null | number;
             ratingCount?: number;
             responseTimeMins?: null | number;
@@ -4311,6 +5062,7 @@ export interface components {
             /** Format: uuid */
             regionId?: string;
             location?: components["schemas"]["GeoPoint"];
+            export?: components["schemas"]["ExportTerms"];
         };
         ListingUpdate: {
             title?: string;
@@ -4325,7 +5077,37 @@ export interface components {
             harvestDate?: string;
             /** @enum {string} */
             status?: "draft" | "active" | "removed";
+            /** @description null turns export off */
+            export?: components["schemas"]["ExportTerms"] | null;
         };
+        ExportTerms: {
+            /**
+             * @example [
+             *       "FOB",
+             *       "CIF"
+             *     ]
+             */
+            terms: components["schemas"]["Incoterm"][];
+            /**
+             * @description Required for FOB and CIF
+             * @example Tema
+             */
+            port?: string | null;
+            /**
+             * @example [
+             *       "phytosanitary",
+             *       "certificate_of_origin"
+             *     ]
+             */
+            documents?: ("phytosanitary" | "certificate_of_origin" | "quality_certificate" | "fumigation" | "organic")[];
+            /** @description Smallest export order, in the listing unit */
+            minQuantity?: components["schemas"]["Decimal"] | null;
+        };
+        /**
+         * @description Incoterms 2020: EXW/FCA the buyer's agent collects; FOB the seller loads at the named port; CIF/DAP the seller pays freight to the buyer's port or address
+         * @enum {string}
+         */
+        Incoterm: "EXW" | "FCA" | "FOB" | "CIF" | "DAP";
         Listing: {
             /** Format: uuid */
             id?: string;
@@ -4363,6 +5145,8 @@ export interface components {
             /** @description vs. 30-day regional (else national) market average */
             priceDeviationPct?: null | number;
             photos?: components["schemas"]["Photo"][];
+            /** @description Set when the listing is offered to overseas buyers */
+            export?: components["schemas"]["ExportTerms"] | null;
             favourite?: boolean;
             /** Format: date-time */
             publishedAt?: string | null;
@@ -4381,12 +5165,21 @@ export interface components {
              * @description Required when sent as a chat message
              */
             listingId?: string;
+            incoterm?: components["schemas"]["Incoterm"];
+            destinationCountry?: string;
+            /** @example Rotterdam */
+            destinationPort?: string;
+            note?: string;
         };
         OfferResponse: {
             /** @enum {string} */
             action: "accept" | "reject" | "counter" | "withdraw";
             pricePerUnit?: components["schemas"]["Decimal"];
             quantity?: components["schemas"]["Decimal"];
+            /** @description Seller only: freight to the buyer's port or address (CIF/DAP) */
+            freight?: components["schemas"]["Decimal"];
+            leadTimeDays?: number;
+            note?: string;
         };
         Offer: {
             /** Format: uuid */
@@ -4401,6 +5194,16 @@ export interface components {
             fromUserId?: string;
             /** Format: uuid */
             parentId?: string | null;
+            export?: null | {
+                incoterm?: components["schemas"]["Incoterm"];
+                destinationCountry?: string | null;
+                destinationPort?: string | null;
+                freight?: string | null;
+                leadTimeDays?: number | null;
+                note?: string | null;
+                /** @description True until the seller quotes freight for CIF/DAP */
+                freightNeeded?: boolean;
+            };
             quantity?: components["schemas"]["Decimal"];
             pricePerUnit?: components["schemas"]["Decimal"];
             status?: string;
@@ -4428,14 +5231,28 @@ export interface components {
                     fee?: string;
                     days?: number;
                 }[];
-                items?: {
-                    [key: string]: unknown;
-                }[];
+                items?: components["schemas"]["CartItem"][];
             }[];
             problems?: {
                 listingId?: string;
-                code?: string;
+                /** @enum {string} */
+                code?: "unavailable" | "insufficient_stock" | "offer_expired";
             }[];
+        };
+        /** @description One line in the cart. A listing appears at most once per cart, so the listing id identifies the line. */
+        CartItem: {
+            /** Format: uuid */
+            listingId: string;
+            /** @example Fresh tomatoes */
+            title: string;
+            quantity: components["schemas"]["Decimal"];
+            /** @example kg */
+            unit: string;
+            /** @description The accepted offer's price when offerId is set */
+            pricePerUnit: components["schemas"]["Decimal"];
+            lineTotal: components["schemas"]["Decimal"];
+            /** Format: uuid */
+            offerId?: string | null;
         };
         CheckoutRequest: {
             /** @enum {string} */
@@ -4497,6 +5314,69 @@ export interface components {
             disputeId?: string | null;
             /** Format: date-time */
             createdAt?: string;
+            trade?: {
+                /** @enum {string} */
+                type?: "domestic" | "export";
+                incoterm?: components["schemas"]["Incoterm"] | null;
+                /** @example NL */
+                destinationCountry?: string | null;
+                /** @example Rotterdam */
+                destinationPort?: string | null;
+            };
+            shipment?: null | {
+                /** @enum {string} */
+                mode: "sea" | "air" | "road" | "courier";
+                /** @example Maersk */
+                carrier: string;
+                /** @example MSKU1234567 */
+                trackingNumber: string;
+                /** Format: uri */
+                trackingUrl?: string | null;
+                /** Format: date */
+                departedAt?: string | null;
+                /** Format: date */
+                eta?: string | null;
+                /** Format: date-time */
+                updatedAt?: string;
+            };
+            documents?: {
+                /** Format: uuid */
+                id?: string;
+                kind?: string;
+                fileName?: string;
+                sizeBytes?: number;
+                /** @enum {string} */
+                uploadedBy?: "buyer" | "seller" | "admin";
+                /** Format: date-time */
+                createdAt?: string;
+            }[];
+            updates?: {
+                /** @enum {string} */
+                kind?: "shipment" | "document" | "note";
+                body?: {
+                    [key: string]: unknown;
+                };
+                actor?: string;
+                /** Format: date-time */
+                at?: string;
+            }[];
+            /** @description Shown to the seller and admins */
+            buyer?: null | {
+                name?: string | null;
+                /** @example NL */
+                country?: string | null;
+                /** Format: date */
+                memberSince?: string;
+                completedOrders?: number;
+                business?: null | {
+                    company?: string;
+                    country?: string;
+                };
+            };
+            seller?: null | {
+                displayName?: string;
+                verified?: boolean;
+            };
         };
         OrderPage: {
             data: components["schemas"]["Order"][];
@@ -6454,6 +7334,202 @@ export interface operations {
             404: components["responses"]["Problem"];
         };
     };
+    assistant_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantStatus"];
+                };
+            };
+        };
+    };
+    assistant_history: {
+        parameters: {
+            query?: {
+                conversationId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Messages */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        conversationId: null | string;
+                        data: components["schemas"]["AssistantMessage"][];
+                    };
+                };
+            };
+        };
+    };
+    assistant_ask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistantAsk"];
+                "multipart/form-data": {
+                    language: components["schemas"]["AssistantLanguage"];
+                    /** Format: uuid */
+                    conversationId?: string;
+                    audio: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Answer */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantMessage"];
+                };
+            };
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    assistant_clear: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    assistant_audio: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Audio */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "audio/wav": string;
+                };
+            };
+            404: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    assistant_translate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    text: string;
+                    from: components["schemas"]["AssistantLanguage"];
+                    to: components["schemas"]["AssistantLanguage"];
+                };
+            };
+        };
+        responses: {
+            /** @description Translation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example Aburow boɔ yɛ sɛn? */
+                        text: string;
+                        from: components["schemas"]["AssistantLanguage"];
+                        to: components["schemas"]["AssistantLanguage"];
+                        viaEnglish: boolean;
+                    };
+                };
+            };
+            429: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    fx_rates: {
+        parameters: {
+            query: {
+                base: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Rates */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example GHS */
+                        base: string;
+                        /** @example open.er-api.com (daily) */
+                        source: string;
+                        rates: {
+                            /** @example EUR */
+                            currency: string;
+                            /**
+                             * @description Units of currency per 1 base
+                             * @example 0.0727
+                             */
+                            rate: string;
+                            /** Format: date */
+                            asOf: string;
+                        }[];
+                    };
+                };
+            };
+            404: components["responses"]["Problem"];
+        };
+    };
     insights_seasonal: {
         parameters: {
             query: {
@@ -7622,6 +8698,32 @@ export interface operations {
             };
         };
     };
+    admin_users_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminUserCreate"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"];
+                };
+            };
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
     admin_users_update: {
         parameters: {
             query?: never;
@@ -7721,6 +8823,146 @@ export interface operations {
                     "application/json": components["schemas"]["RowPage"];
                 };
             };
+        };
+    };
+    admin_stats: {
+        parameters: {
+            query?: {
+                days?: 7 | 30 | 90;
+                /** @description Admins only; org admins are always scoped to their country */
+                country?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Totals */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminStats"];
+                };
+            };
+            403: components["responses"]["Problem"];
+        };
+    };
+    admin_buyers_list: {
+        parameters: {
+            query?: {
+                status?: "pending" | "verified" | "rejected";
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Applications */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["BuyerApplication"][];
+                        /** @example 300 */
+                        linksExpireInSeconds: number;
+                    };
+                };
+            };
+        };
+    };
+    admin_buyers_decide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    decision: "approve" | "reject";
+                    reason?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Decided */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Problem"];
+        };
+    };
+    admin_kyc_list: {
+        parameters: {
+            query?: {
+                status?: "pending" | "verified" | "rejected";
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Applications */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["KycApplication"][];
+                        nextCursor: null | string;
+                    };
+                };
+            };
+            403: components["responses"]["Problem"];
+        };
+    };
+    admin_kyc_decide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    decision: "approve" | "reject";
+                    reason?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Decided */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Problem"];
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
         };
     };
     admin_moderation_queue: {
@@ -7894,6 +9136,220 @@ export interface operations {
                     }[];
                 };
             };
+        };
+    };
+    org_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Organisation */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Organisation"];
+                };
+            };
+            404: components["responses"]["Problem"];
+        };
+    };
+    org_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrganisationUpdate"];
+            };
+        };
+        responses: {
+            /** @description Updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Organisation"];
+                };
+            };
+            403: components["responses"]["Problem"];
+        };
+    };
+    org_members_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Members */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgMember"][];
+                };
+            };
+        };
+    };
+    org_members_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    org_members_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    role: components["schemas"]["OrgRole"];
+                };
+            };
+        };
+        responses: {
+            /** @description Member */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgMember"];
+                };
+            };
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    org_invites_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Invitations */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgInvite"][];
+                };
+            };
+        };
+    };
+    org_invites_create: {
+        parameters: {
+            query?: never;
+            header?: {
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrgInviteCreate"];
+            };
+        };
+        responses: {
+            /** @description Invitation sent */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrgInvite"];
+                };
+            };
+            409: components["responses"]["Problem"];
+            422: components["responses"]["ValidationProblem"];
+        };
+    };
+    org_invites_revoke: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    org_invites_accept: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Joined */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Organisation"];
+                };
+            };
+            403: components["responses"]["Problem"];
+            410: components["responses"]["Problem"];
         };
     };
     api_keys_list: {
@@ -8398,12 +9854,13 @@ export interface operations {
                     /** @enum {string} */
                     idType: "national_id" | "passport" | "voter_id" | "drivers_licence";
                     idNumber: string;
+                    idPhoto: string;
                     selfie: string;
                 };
             };
         };
         responses: {
-            /** @description Pending */
+            /** @description Pending review */
             202: {
                 headers: {
                     [name: string]: unknown;
@@ -8412,6 +9869,8 @@ export interface operations {
                     "application/json": components["schemas"]["SellerProfile"];
                 };
             };
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
         };
     };
     kyc_webhook: {
@@ -8505,6 +9964,8 @@ export interface operations {
                 sort?: "recent" | "lowest" | "highest" | "nearest";
                 lat?: number;
                 lng?: number;
+                /** @description Only listings offered for export */
+                export_only?: boolean;
                 cursor?: components["parameters"]["Cursor"];
                 limit?: components["parameters"]["Limit"];
             };
@@ -8808,6 +10269,165 @@ export interface operations {
                     "application/json": components["schemas"]["Offer"];
                 };
             };
+        };
+    };
+    market_order_shipment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    mode: "sea" | "air" | "road" | "courier";
+                    carrier: string;
+                    trackingNumber: string;
+                    /** Format: uri */
+                    trackingUrl?: string;
+                    /** Format: date */
+                    departedAt?: string;
+                    /** Format: date */
+                    eta?: string;
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    market_order_document_upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** @enum {string} */
+                    kind: "commercial_invoice" | "packing_list" | "phytosanitary" | "certificate_of_origin" | "quality_certificate" | "fumigation" | "bill_of_lading" | "airway_bill" | "import_permit" | "other";
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Stored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                    };
+                };
+            };
+            422: components["responses"]["Problem"];
+        };
+    };
+    market_order_document_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+                docId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Link */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uri
+                         * @example https://example.com/doc.pdf
+                         */
+                        url: string;
+                        /** @example 300 */
+                        expiresInSeconds: number;
+                    };
+                };
+            };
+            404: components["responses"]["Problem"];
+        };
+    };
+    market_buyer_verification_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuyerVerification"];
+                };
+            };
+        };
+    };
+    market_buyer_verification_submit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    companyName: string;
+                    registrationNumber: string;
+                    companyCountry: string;
+                    /** Format: uri */
+                    website?: string;
+                    importLicence?: string;
+                    registrationDoc: string;
+                    licenceDoc?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Pending review */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuyerVerification"];
+                };
+            };
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
         };
     };
     market_cart_get: {
