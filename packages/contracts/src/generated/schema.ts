@@ -829,8 +829,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Bulk CSV import (admin, org_admin, enumerator). Rows go through the same validation pipeline. */
+        /** Bulk CSV import (admin, org_admin, enumerator). The file is checked and queued straight away; rows are processed in the background through the same validation pipeline. Poll GET /v1/admin/prices/imports/{id} for progress. */
         post: operations["admin_prices_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/prices/imports/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Progress and result of an import, for the uploader and admins. */
+        get: operations["admin_prices_import_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3804,8 +3821,22 @@ export interface components {
         ImportReport: {
             /** Format: uuid */
             batchId: string;
+            /**
+             * @example done
+             * @enum {string}
+             */
+            status: "queued" | "processing" | "done" | "failed";
             dryRun: boolean;
+            /** @example 35651 */
             totalRows: number;
+            /** @example 35651 */
+            processedRows: number;
+            /** @description Why the import stopped (status failed) */
+            failure?: null | string;
+            /** Format: date-time */
+            createdAt?: string;
+            /** Format: date-time */
+            finishedAt?: null | string;
             accepted: number;
             flagged: number;
             rejected: number;
@@ -7215,7 +7246,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Import report */
+            /** @description Queued (status: queued) */
             202: {
                 headers: {
                     [name: string]: unknown;
@@ -7225,6 +7256,30 @@ export interface operations {
                 };
             };
             403: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    admin_prices_import_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Import */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportReport"];
+                };
+            };
+            404: components["responses"]["Problem"];
         };
     };
     admin_prices_review_queue: {

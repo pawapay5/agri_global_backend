@@ -60,6 +60,10 @@ export class AdminPricesController {
     return this.ingest.importCsv(file.buffer, file.originalname, dto.country, dto.source_id, dto.dry_run, u, c);
   }
 
+  /** Progress of a queued import: poll until status is done or failed. */
+  @Get("imports/:id") @ApiOperation({ operationId: "admin_prices_import_get" })
+  importStatus(@Param("id", ParseUUIDPipe) id: string, @CurrentUser() u: AuthUser) { return this.ingest.batch(u, id); }
+
   @Roles("admin", "org_admin") @Get("review-queue") @ApiOperation({ operationId: "admin_prices_review_queue" })
   queue(@Query() q: ReviewQueueQuery, @CurrentUser() u: AuthUser, @Display() d: DisplayHints) { return this.prices.reviewQueue(q, u, d); }
 

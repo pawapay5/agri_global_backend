@@ -5,6 +5,7 @@ import { clientIp } from "@/lib/security/client-ip";
 import { ipAllowed, parseAllowlist } from "@/lib/security/ip-allowlist";
 import { ACCESS_COOKIE, REFRESH_COOKIE, refreshTokens, setTokenCookies, upstreamSignal } from "@/lib/auth/tokens";
 import { env } from "@/lib/env";
+import { isSlow } from "@/lib/api/slow-routes";
 
 /**
  * Same-origin passthrough to the backend for client components (TanStack Query, openapi-fetch with baseUrl "/api").
@@ -31,12 +32,11 @@ async function handle(req: Request, ctx: RouteContext<"/api/v1/[...path]">) {
     for (const k of FORWARD_REQ) { const v = req.headers.get(k); if (v) h.set(k, v); }
     if (token) h.set("authorization", `Bearer ${token}`);
     for (const [k, v] of Object.entries(forwardedFor(req))) h.set(k, v);
-    // Exports and report downloads can be slow; everything else uses the normal timeout.
-    return fetch(target, { method: req.method, headers: h, body, cache: "no-store", redirect: "manual", signal: upstreamSignal(/\/(export|reports|download)/.test(target)) });
+    return fetch(target, { method: req.method, headers: h, body, cache: "no-store", redirect: "manual", signal: upstreamSignal(isSlow(req.method, path)) });
   };
 
   let res: Response;
-  try { res = await send(jar.get(ACCESS_COOKIE)?.value); } catch (e) { return upstreamUnavailable(env.apiUrl, e); }
+  try { res = await send(jar.get(ACCESS_COOKIE)?.value); } catch (e) { return upstreamUnavailable(env.apiUrl, e, `${req.method} /v1/${path.join("/")}`); }
 
   if (res.status === 401 && jar.get(REFRESH_COOKIE)) {
     const r = await refreshTokens(env.apiUrl, jar.get(REFRESH_COOKIE)!.value);

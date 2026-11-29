@@ -93,9 +93,17 @@ export function logRejected(method: string, path: string, status: number, body?:
   if (status >= 500) console.error(line); else console.warn(line);
 }
 
-/** Logs why the backend couldn't be reached (server terminal only) and returns the 502 problem for the client. */
-export function upstreamUnavailable(url: string, err: unknown) {
+/**
+ * Logs why the backend call failed (server terminal only) and returns the problem for the client. A timeout means the
+ * API is up but slow (504), which is a different fix from an API that can't be reached at all (502).
+ */
+export function upstreamUnavailable(url: string, err: unknown, path?: string) {
+  const name = (err as { name?: string })?.name;
   const cause = (err as { cause?: { code?: string } })?.cause?.code ?? (err as Error)?.message ?? String(err);
+  if (name === "TimeoutError" || name === "AbortError") {
+    console.error(`[bff] API timed out${path ? ` on ${path.split("?")[0]}` : ""} (${new URL(url).origin}). It's running but didn't answer in time; see API_TIMEOUT_MS / API_LONG_TIMEOUT_MS.`);
+    return problem(504, "upstream_timeout", "The AgriPrice API took too long to answer");
+  }
   console.error(`[bff] API unreachable at ${new URL(url).origin} (${cause}). Is the API running? Check AGRIPRICE_API_URL.`);
   return problem(502, "upstream_unavailable", "The AgriPrice API is unreachable");
 }

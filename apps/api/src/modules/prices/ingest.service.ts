@@ -1,4 +1,6 @@
-import { Injectable, Logger } from "@nestjs/common";
+import { Inject, Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from "@nestjs/common";
+import { Worker } from "bullmq";
+import type Redis from "ioredis";
 import { parse } from "csv-parse/sync";
 import type { PoolClient } from "pg";
 import type { AuthUser } from "../../common/auth/auth.common";
@@ -9,6 +11,8 @@ import type { ClientMeta } from "../../common/http/request-context";
 import { D } from "../../common/money/money.math";
 import { MoneyService } from "../../common/money/money.service";
 import { QueueService } from "../../common/queue/queues";
+import { REDIS } from "../../common/redis/redis.module";
+import { StorageService } from "../../common/storage/storage.service";
 import { decideStatus, robustZ, Source, validateObservation } from "./price.logic";
 
 export interface RawObservation {
@@ -23,7 +27,8 @@ export interface IngestResult { id: string; status: string; flags: string[]; out
 @Injectable()
 export class PriceIngestService {
   private readonly log = new Logger(PriceIngestService.name);
-  constructor(private readonly sql: Sql, private readonly money: MoneyService, private readonly queue: QueueService, private readonly audit: AuditService) {}
+  constructor(private readonly sql: Sql, private readonly money: MoneyService, private readonly queue: QueueService, private readonly audit: AuditService,
+    private readonly storage: StorageService) {}
 
   async ingest(o: RawObservation, db?: PoolClient, opts: { enqueue?: boolean } = {}): Promise<IngestResult> {
     const q = <T extends object>(text: string, v: unknown[]) => (db ? db.query<T & import("pg").QueryResultRow>(text, v).then((r) => r.rows) : this.sql.many<T & import("pg").QueryResultRow>(text, v));
@@ -114,10 +119,8 @@ export class PriceIngestService {
   // ── CSV import ──
   static readonly CSV_COLUMNS = ["observed_at", "market_code", "commodity_code", "price_type", "amount", "currency", "unit"] as const;
 
-  async importCsv(file: Buffer, filename: string, country: string, sourceId: string | undefined, dryRun: boolean, user: AuthUser, client: ClientMeta) {
-    if (user.role === "org_admin" || user.role === "enumerator") {
-      if (user.country !== country) throw AppError.forbidden("country_scope", "You can only import prices for your own country");
-    }
+  /** Parses and checks a CSV upload's shape (exported logic, used before queuing and again by the worker). */
+  private parseCsv(file: Buffer): Record<string, string>[] {
     let rows: Record<string, string>[];
     try {
       rows = parse(file, { columns: (h: string[]) => h.map((c) => c.trim().toLowerCase()), skip_empty_lines: true, trim: true, bom: true, relax_column_count: false });
@@ -125,63 +128,134 @@ export class PriceIngestService {
       throw AppError.unprocessable("csv_invalid", (e as Error).message);
     }
     if (rows.length > 50_000) throw AppError.unprocessable("csv_too_large", "Split files larger than 50,000 rows");
-    const missing = PriceIngestService.CSV_COLUMNS.filter((c) => rows.length && !(c in rows[0]!));
+    if (!rows.length) throw AppError.unprocessable("csv_empty", "The file has no rows");
+    const missing = PriceIngestService.CSV_COLUMNS.filter((c) => !(c in rows[0]!));
     if (missing.length) throw AppError.unprocessable("csv_columns_missing", `Missing columns: ${missing.join(", ")}`);
-
-    const markets = new Map((await this.sql.many<{ code: string; id: string }>(`SELECT code, id FROM markets WHERE country_iso2 = $1`, [country])).map((r) => [r.code, r.id]));
-    const commodities = new Map((await this.sql.many<{ code: string; id: string }>(`SELECT code, id FROM commodities`)).map((r) => [r.code, r.id]));
-    const varieties = new Map((await this.sql.many<{ k: string; id: string }>(`SELECT commodity_id || ':' || code AS k, id FROM varieties`)).map((r) => [r.k, r.id]));
-
-    const batch = await this.sql.one<{ id: string }>(
-      `INSERT INTO price_import_batches (country_iso2, source_id, uploaded_by, filename, dry_run, total_rows) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
-      [country, sourceId ?? null, user.id, filename.slice(0, 255), dryRun, rows.length]);
-    const errors: { row: number; field?: string; message: string }[] = [];
-    let accepted = 0, flagged = 0, rejected = 0;
-    const source: Source = user.role === "enumerator" ? "enumerator" : "admin_csv";
-
-    for (const [i, r] of rows.entries()) {
-      const rowNo = i + 2; // header is line 1
-      const marketId = markets.get(r.market_code!); const commodityId = commodities.get(r.commodity_code!);
-      const observedAt = new Date(r.observed_at!);
-      const fail = (field: string, message: string) => { rejected++; if (errors.length < 500) errors.push({ row: rowNo, field, message }); };
-      if (!marketId) { fail("market_code", `Unknown market '${r.market_code}'`); continue; }
-      if (!commodityId) { fail("commodity_code", `Unknown commodity '${r.commodity_code}'`); continue; }
-      if (Number.isNaN(observedAt.getTime())) { fail("observed_at", "Invalid date"); continue; }
-      if (!["retail", "wholesale", "farm_gate"].includes(r.price_type!)) { fail("price_type", "Must be retail, wholesale or farm_gate"); continue; }
-      if (!/^\d+(\.\d+)?$/.test(r.amount ?? "")) { fail("amount", "Must be a positive decimal"); continue; }
-      const varietyId = r.variety_code ? varieties.get(`${commodityId}:${r.variety_code}`) : undefined;
-      if (r.variety_code && !varietyId) { fail("variety_code", `Unknown variety '${r.variety_code}'`); continue; }
-
-      try {
-        const obs: RawObservation = {
-          commodityId, marketId, varietyId, priceType: r.price_type!, amount: r.amount!, currency: r.currency!.toUpperCase(), unit: r.unit!,
-          observedAt, quality: r.quality || null, source, sourceId: sourceId ?? null, sourceRef: r.source_ref || `${batch!.id}:${rowNo}`,
-          submittedBy: user.id, importBatchId: batch!.id,
-        };
-        if (dryRun) {
-          await this.sql.tx(async (c) => { await this.ingest(obs, c, { enqueue: false }); throw new DryRunRollback(); }).catch((e) => { if (!(e instanceof DryRunRollback)) throw e; });
-          accepted++;
-        } else {
-          const res = await this.ingest(obs);
-          if (res.status === "flagged" || res.status === "pending") flagged++; else accepted++;
-        }
-      } catch (e) {
-        fail("row", e instanceof AppError ? e.detail ?? e.code : "Unexpected error");
-        if (!(e instanceof AppError)) this.log.error({ err: e, row: rowNo }, "csv row failed");
-      }
-    }
-
-    await this.sql.exec(`UPDATE price_import_batches SET accepted = $2, flagged = $3, rejected = $4, errors = $5 WHERE id = $1`,
-      [batch!.id, accepted, flagged, rejected, JSON.stringify(errors)]);
-    if (!dryRun && accepted + flagged > 0) {
-      const dates = rows.map((r) => new Date(r.observed_at!)).filter((d) => !Number.isNaN(d.getTime()));
-      const from = new Date(Math.min(...dates.map(Number))), to = new Date(Math.max(...dates.map(Number)) + 86_400_000);
-      // Backfills older than the CAGG refresh window need an explicit refresh.
-      await this.queue.refreshAggregates({ from: from.toISOString(), to: to.toISOString() });
-    }
-    await this.audit.record({ actorId: user.id, action: "price.import", entity: "price_import_batch", entityId: batch!.id, data: { total: rows.length, accepted, flagged, rejected, dryRun } }, client);
-    return { batchId: batch!.id, dryRun, totalRows: rows.length, accepted, flagged, rejected, errors };
+    return rows;
   }
+
+  /**
+   * Accepts a CSV import and queues it. Large files take minutes, so the rows are processed by a background worker
+   * (see runImport); the caller polls the batch for progress. Problems with the file itself are reported straight away.
+   */
+  async importCsv(file: Buffer, filename: string, country: string, sourceId: string | undefined, dryRun: boolean, user: AuthUser, client: ClientMeta) {
+    if (user.role === "org_admin" || user.role === "enumerator") {
+      if (user.country !== country) throw AppError.forbidden("country_scope", "You can only import prices for your own country");
+    }
+    const rows = this.parseCsv(file);
+    const batch = await this.sql.one<{ id: string }>(
+      `INSERT INTO price_import_batches (country_iso2, source_id, uploaded_by, filename, dry_run, total_rows, status) VALUES ($1,$2,$3,$4,$5,$6,'queued') RETURNING id`,
+      [country, sourceId ?? null, user.id, filename.slice(0, 255), dryRun, rows.length]);
+    const key = `imports/${batch!.id}.csv`;
+    await this.storage.put(this.storage.cfg.s3.reportsBucket, key, file, "text/csv");
+    await this.sql.exec(`UPDATE price_import_batches SET object_key = $2 WHERE id = $1`, [batch!.id, key]);
+    await this.queue.raw(IMPORT_QUEUE, "csv", { batchId: batch!.id }, `import_${batch!.id}`, { attempts: 2, backoff: { type: "fixed", delay: 30_000 }, removeOnComplete: 100, removeOnFail: 100 });
+    await this.audit.record({ actorId: user.id, action: "price.import.queued", entity: "price_import_batch", entityId: batch!.id, data: { total: rows.length, dryRun } }, client);
+    return this.batch(user, batch!.id);
+  }
+
+  /** Progress and result of an import, for the person who uploaded it and admins (org admins: their country). */
+  async batch(user: AuthUser, id: string) {
+    const b = await this.sql.one<{ id: string; uploaded_by: string | null; country_iso2: string; dry_run: boolean; total_rows: number; processed_rows: number; accepted: number;
+      flagged: number; rejected: number; errors: { row: number; field?: string; message: string }[]; status: string; failure: string | null; created_at: Date; finished_at: Date | null }>(
+      `SELECT * FROM price_import_batches WHERE id = $1`, [id]);
+    const allowed = b && (b.uploaded_by === user.id || user.role === "admin" || (user.role === "org_admin" && user.country === b.country_iso2));
+    if (!b || !allowed) throw AppError.notFound("import");
+    return {
+      batchId: b.id, status: b.status, dryRun: b.dry_run, totalRows: b.total_rows, processedRows: b.processed_rows, accepted: b.accepted, flagged: b.flagged, rejected: b.rejected,
+      errors: b.errors ?? [], failure: b.failure, createdAt: b.created_at.toISOString(), finishedAt: b.finished_at?.toISOString() ?? null,
+    };
+  }
+
+  /** Background worker: processes a queued import row by row, saving progress so the screen can show it. */
+  async runImport(batchId: string) {
+    const b = await this.sql.one<{ id: string; country_iso2: string; source_id: string | null; uploaded_by: string | null; dry_run: boolean; object_key: string | null; status: string; role: string | null }>(
+      `SELECT b.*, u.role FROM price_import_batches b LEFT JOIN users u ON u.id = b.uploaded_by WHERE b.id = $1`, [batchId]);
+    if (!b || b.status === "done" || !b.object_key) return;
+    await this.sql.exec(`UPDATE price_import_batches SET status = 'processing', started_at = now(), processed_rows = 0, failure = NULL WHERE id = $1`, [batchId]);
+    try {
+      const rows = this.parseCsv(await this.storage.get(this.storage.cfg.s3.reportsBucket, b.object_key));
+      const country = b.country_iso2, sourceId = b.source_id ?? undefined, dryRun = b.dry_run;
+      const markets = new Map((await this.sql.many<{ code: string; id: string }>(`SELECT code, id FROM markets WHERE country_iso2 = $1`, [country])).map((r) => [r.code, r.id]));
+      const commodities = new Map((await this.sql.many<{ code: string; id: string }>(`SELECT code, id FROM commodities`)).map((r) => [r.code, r.id]));
+      const varieties = new Map((await this.sql.many<{ k: string; id: string }>(`SELECT commodity_id || ':' || code AS k, id FROM varieties`)).map((r) => [r.k, r.id]));
+      const errors: { row: number; field?: string; message: string }[] = [];
+      let accepted = 0, flagged = 0, rejected = 0;
+      const source: Source = b.role === "enumerator" ? "enumerator" : "admin_csv";
+      const save = (processed: number) => this.sql.exec(
+        `UPDATE price_import_batches SET processed_rows = $2, accepted = $3, flagged = $4, rejected = $5, errors = $6 WHERE id = $1`,
+        [batchId, processed, accepted, flagged, rejected, JSON.stringify(errors)]);
+
+      for (const [i, r] of rows.entries()) {
+        const rowNo = i + 2; // header is line 1
+        const marketId = markets.get(r.market_code!); const commodityId = commodities.get(r.commodity_code!);
+        const observedAt = new Date(r.observed_at!);
+        const fail = (field: string, message: string) => { rejected++; if (errors.length < 500) errors.push({ row: rowNo, field, message }); };
+        if (i > 0 && i % IMPORT_PROGRESS_EVERY === 0) await save(i);
+        if (!marketId) { fail("market_code", `Unknown market '${r.market_code}'`); continue; }
+        if (!commodityId) { fail("commodity_code", `Unknown commodity '${r.commodity_code}'`); continue; }
+        if (Number.isNaN(observedAt.getTime())) { fail("observed_at", "Invalid date"); continue; }
+        if (!["retail", "wholesale", "farm_gate"].includes(r.price_type!)) { fail("price_type", "Must be retail, wholesale or farm_gate"); continue; }
+        if (!/^\d+(\.\d+)?$/.test(r.amount ?? "")) { fail("amount", "Must be a positive decimal"); continue; }
+        const varietyId = r.variety_code ? varieties.get(`${commodityId}:${r.variety_code}`) : undefined;
+        if (r.variety_code && !varietyId) { fail("variety_code", `Unknown variety '${r.variety_code}'`); continue; }
+
+        try {
+          const obs: RawObservation = {
+            commodityId, marketId, varietyId, priceType: r.price_type!, amount: r.amount!, currency: r.currency!.toUpperCase(), unit: r.unit!,
+            observedAt, quality: r.quality || null, source, sourceId: sourceId ?? null, sourceRef: r.source_ref || `${batchId}:${rowNo}`,
+            submittedBy: b.uploaded_by, importBatchId: batchId,
+          };
+          if (dryRun) {
+            await this.sql.tx(async (c) => { await this.ingest(obs, c, { enqueue: false }); throw new DryRunRollback(); }).catch((e) => { if (!(e instanceof DryRunRollback)) throw e; });
+            accepted++;
+          } else {
+            const res = await this.ingest(obs);
+            if (res.status === "flagged" || res.status === "pending") flagged++; else accepted++;
+          }
+        } catch (e) {
+          fail("row", e instanceof AppError ? e.detail ?? e.code : "Unexpected error");
+          if (!(e instanceof AppError)) this.log.error({ err: e, row: rowNo }, "csv row failed");
+        }
+      }
+
+      await save(rows.length);
+      await this.sql.exec(`UPDATE price_import_batches SET status = 'done', finished_at = now() WHERE id = $1`, [batchId]);
+      if (!dryRun && accepted + flagged > 0) {
+        const dates = rows.map((r) => new Date(r.observed_at!)).filter((d) => !Number.isNaN(d.getTime()));
+        const from = new Date(Math.min(...dates.map(Number))), to = new Date(Math.max(...dates.map(Number)) + 86_400_000);
+        // Backfills older than the CAGG refresh window need an explicit refresh.
+        await this.queue.refreshAggregates({ from: from.toISOString(), to: to.toISOString() });
+      }
+      if (dryRun) await this.storage.remove(this.storage.cfg.s3.reportsBucket, b.object_key).catch(() => undefined);
+      await this.audit.record({ actorId: b.uploaded_by, action: "price.import", entity: "price_import_batch", entityId: batchId, data: { total: rows.length, accepted, flagged, rejected, dryRun } });
+    } catch (e) {
+      const msg = e instanceof AppError ? e.detail ?? e.code : "The import stopped unexpectedly. Try again.";
+      this.log.error({ err: (e as Error).message, batchId }, "csv import failed");
+      await this.sql.exec(`UPDATE price_import_batches SET status = 'failed', failure = $2, finished_at = now() WHERE id = $1`, [batchId, msg.slice(0, 500)]);
+      throw e;
+    }
+  }
+}
+
+export const IMPORT_QUEUE = "imports";
+/** How often (in rows) a running import saves its progress. */
+export const IMPORT_PROGRESS_EVERY = 250;
+
+/** Runs queued CSV imports on the scheduler deployment (RUN_SCHEDULERS=true), one at a time. */
+@Injectable()
+export class PriceImportWorker implements OnApplicationBootstrap, OnModuleDestroy {
+  private readonly log = new Logger("price-import-worker");
+  private worker?: Worker;
+  constructor(private readonly ingest: PriceIngestService, @Inject(REDIS) private readonly redis: Redis) {}
+
+  onApplicationBootstrap() {
+    if (process.env.RUN_SCHEDULERS !== "true") return;
+    this.worker = new Worker(IMPORT_QUEUE, async (job) => (job.name === "csv" ? this.ingest.runImport(job.data.batchId) : undefined), { connection: this.redis.duplicate(), concurrency: 1 });
+    this.worker.on("failed", (j, e) => this.log.error({ id: j?.id, err: e.message }, "import job failed"));
+  }
+
+  async onModuleDestroy() { await this.worker?.close(); }
 }
 
 class DryRunRollback extends Error {}
