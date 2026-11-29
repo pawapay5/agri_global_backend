@@ -813,6 +813,26 @@ paths:
         "200": { description: Translation, content: { application/json: { schema: { type: object, required: [text, from, to, viaEnglish], properties: { text: { type: string, examples: ["Aburow boɔ yɛ sɛn?"] }, from: { $ref: "#/components/schemas/AssistantLanguage" }, to: { $ref: "#/components/schemas/AssistantLanguage" }, viaEnglish: { type: boolean } } } } } }
         "429": { $ref: "#/components/responses/Problem" }
         "503": { $ref: "#/components/responses/Problem" }
+  /v1/fx/rates:
+    get:
+      tags: [prices]
+      operationId: fx_rates
+      security: []
+      summary: Indicative daily exchange rates from one currency to every supported currency (cross-calculated through USD). For showing amounts only; charges are made in the order currency.
+      parameters: [{ name: base, in: query, required: true, schema: { type: string, pattern: "^[A-Za-z]{3}$", examples: [GHS] } }]
+      responses:
+        "200":
+          description: Rates
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [base, source, rates]
+                properties:
+                  base: { type: string, examples: [GHS] }
+                  source: { type: string, examples: ["open.er-api.com (daily)"] }
+                  rates: { type: array, items: { type: object, required: [currency, rate, asOf], properties: { currency: { type: string, examples: [EUR] }, rate: { type: string, examples: ["0.0727"], description: Units of currency per 1 base }, asOf: { type: string, format: date } } } }
+        "404": { $ref: "#/components/responses/Problem" }
   /v1/insights/seasonal:
     get:
       tags: [insights]

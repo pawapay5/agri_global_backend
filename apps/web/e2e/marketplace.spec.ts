@@ -187,3 +187,20 @@ test("business verification: required fields and the certificate are checked bef
   await expect(page.getByText("Choose a file.")).toBeVisible();
   expect(await axe(page)).toEqual([]);
 });
+
+test("checkout: an overseas buyer sees the total in their own currency, labelled indicative", async ({ page }) => {
+  await signIn(page);
+  await page.route("**/api/v1/me", (r) => r.fulfill(json({ id: ME, role: "consumer", country: "GH", residenceCountry: "NL", emailVerified: true, phoneVerified: false, totpEnabled: false, createdAt: "2026-06-01T00:00:00Z" })));
+  await page.route("**/api/v1/fx/rates?*", (r) => r.fulfill(json({ base: "GHS", source: "open.er-api.com (daily)", rates: [
+    { currency: "EUR", rate: "0.0727", asOf: new Date().toISOString().slice(0, 10) }, { currency: "USD", rate: "0.08", asOf: new Date().toISOString().slice(0, 10) }] })));
+  await page.route("**/api/v1/marketplace/cart", (r) => r.fulfill(json({ problems: [], groups: [{ sellerId: OTHER, sellerName: "Kofi Farms", currency: "GHS", subtotal: "47500.00",
+    deliveryOptions: [{ option: "pickup", fee: "0", days: 0 }], items: [{ listingId: ID, title: "Shea nuts, grade A", quantity: "5000", unit: "kg", pricePerUnit: "9.50", lineTotal: "47500.00" }] }] })));
+  await page.goto("/en/app/marketplace/cart");
+  await expect(page.getByLabel("Show the total in")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByLabel("Show the total in")).toHaveValue("EUR");
+  await expect(page.getByText(/^≈ EUR\s*3,453\.25$/)).toBeVisible(); // 47,500 GHS × 0.0727
+  await expect(page.getByText(/Indicative: 1 GHS ≈ 0\.07270 EUR/)).toBeVisible();
+  await page.getByLabel("Show the total in").selectOption("USD");
+  await expect(page.getByText(/^≈ USD\s*3,800\.00$/)).toBeVisible(); // 47,500 GHS × 0.08
+  expect(await axe(page)).toEqual([]);
+});

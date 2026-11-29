@@ -2275,5 +2275,11 @@
     "businessVerified": "{company} is a verified business buyer.",
     "businessRejected": "Your last application wasn't approved",
     "exportOnly": "Offered for export"
+  },
+  "fx": {
+    "showIn": "Show the total in",
+    "orderCurrencyOnly": "{currency} only",
+    "note": "Indicative: 1 {from} ≈ {rate} {to} on {date}. You'll be charged {charge}; your card provider converts at its own rate and may add fees.",
+    "stale": "This rate may be out of date."
   }
 }
