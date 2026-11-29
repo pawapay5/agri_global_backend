@@ -26,7 +26,7 @@ async function Ticker({ cc, locale }: { cc: string; locale: string }) {
   const codeById = new Map((catalogue ?? []).map((c) => [c.id, c.code]));
   if (!items?.length) return <p className="text-sm text-muted-fg">{t("tickerEmpty")}</p>;
   return (
-    <ul className="flex gap-6 overflow-x-auto py-1 text-sm [scrollbar-width:none]" aria-label={t("tickerTitle")} tabIndex={0}>
+    <ul className="flex gap-6 overflow-x-auto py-1 text-sm [scrollbar-none]" aria-label={t("tickerTitle")} tabIndex={0}>
       {items.map((i) => (
         <li key={i.commodityId} className="flex shrink-0 items-center gap-2">
           {codeById.get(i.commodityId) ? (
@@ -109,7 +109,7 @@ async function LandingBody({ params }: Pick<PageProps<"/[locale]">, "params">) {
         <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
           {features.map((f) => (
             <Card key={f.title} className="group space-y-3 p-6 transition-all duration-300 hover:-translate-y-1 hover:shadow-elev-2">
-              <span className="grid size-12 place-items-center rounded-2xl bg-gradient-to-br from-leaf/20 to-brand/10 text-brand ring-1 ring-inset ring-leaf/20 transition-transform duration-300 group-hover:scale-110 dark:text-leaf">
+              <span className="grid size-12 place-items-center rounded-2xl bg-linear-to-br from-leaf/20 to-brand/10 text-brand ring-1 ring-inset ring-leaf/20 transition-transform duration-300 group-hover:scale-110 dark:text-leaf">
                 <f.icon aria-hidden className="size-6" />
               </span>
               <h3 className="text-lg font-semibold">{f.title}</h3>
@@ -123,8 +123,8 @@ async function LandingBody({ params }: Pick<PageProps<"/[locale]">, "params">) {
 
       <section className="mx-auto max-w-7xl px-4 pb-20">
         <div className="relative overflow-hidden rounded-3xl bg-hero px-6 py-12 text-hero-fg shadow-elev-2 md:px-12">
-          <div aria-hidden className="absolute -end-24 -top-24 size-72 rounded-full bg-leaf/25 blur-3xl" />
-          <div aria-hidden className="absolute -bottom-32 -start-16 size-72 rounded-full bg-white/10 blur-3xl" />
+          <div aria-hidden className="absolute -inset-e-24 -top-24 size-72 rounded-full bg-leaf/25 blur-3xl" />
+          <div aria-hidden className="absolute -bottom-32 -inset-s-16 size-72 rounded-full bg-white/10 blur-3xl" />
           <div className="relative flex flex-col items-start gap-6 md:flex-row md:items-center md:justify-between">
             <div className="max-w-xl"><h2 className="text-balance text-2xl font-bold md:text-3xl">{t("forecastTeaserTitle")}</h2><p className="mt-2 text-white/85">{t("forecastTeaserBody")}</p></div>
             <Link href="/signup" prefetch={false} className={cn(buttonVariants({ size: "lg" }), "bg-white text-hero shadow-lg hover:bg-white/90")}>{t("ctaPrimary")}</Link>

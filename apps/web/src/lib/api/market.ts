@@ -68,12 +68,12 @@ export const useReportAbuse = () =>
   useMutation({ mutationFn: (body: S["AbuseReport"]) => unwrap(api.POST("/v1/moderation/reports", { body })) });
 
 // ── Listings (buyer side) ──
-export type ListingFilters = { q?: string; type?: "product" | "service"; commodityId?: string; regionId?: string; minPrice?: number; maxPrice?: number; sort?: "recent" | "lowest" | "highest" | "nearest" };
+export type ListingFilters = { q?: string; type?: "product" | "service"; commodityId?: string; regionId?: string; minPrice?: number; maxPrice?: number; sort?: "recent" | "lowest" | "highest" | "nearest"; exportOnly?: boolean };
 export const useListings = (cc: string, f: ListingFilters) =>
   useInfiniteQuery({
     queryKey: ["listings", cc, f] as const,
     queryFn: ({ pageParam }) => unwrap(api.GET("/v1/marketplace/listings", { params: { query: {
-      country: cc, q: f.q || undefined, type: f.type, commodity_id: f.commodityId, region_id: f.regionId, min_price: f.minPrice, max_price: f.maxPrice, sort: f.sort, cursor: pageParam || undefined, limit: 24,
+      country: cc, q: f.q || undefined, type: f.type, commodity_id: f.commodityId, region_id: f.regionId, min_price: f.minPrice, max_price: f.maxPrice, sort: f.sort, export_only: f.exportOnly || undefined, cursor: pageParam || undefined, limit: 24,
     } } })),
     initialPageParam: "", getNextPageParam: (p) => p.nextCursor ?? undefined, placeholderData: keepPreviousData, enabled: Boolean(cc),
   });
@@ -303,5 +303,39 @@ export function useDisputeDecision(id: string) {
   return useMutation({
     mutationFn: (body: S["DisputeDecision"]) => unwrap(api.POST("/v1/admin/disputes/{id}/decision", { params: { path: { id } }, body })),
     onSuccess: () => { void qc.invalidateQueries({ queryKey: ["admin", "disputes"] }); void qc.invalidateQueries({ queryKey: ["dispute", id] }); },
+  });
+}
+
+// ── International trade: shipment, documents, buyer business check ──
+export function useSaveShipment(orderId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { mode: "sea" | "air" | "road" | "courier"; carrier: string; trackingNumber: string; trackingUrl?: string; departedAt?: string; eta?: string; note?: string }) =>
+      unwrap(api.PUT("/v1/marketplace/orders/{id}/shipment", { params: { path: { id: orderId } }, body })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["order", orderId] }),
+  });
+}
+
+export function useUploadOrderDocument(orderId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (f: { kind: string; file: File }) => unwrap(api.POST("/v1/marketplace/orders/{id}/documents", { params: { path: { id: orderId } }, body: form(f) as never, ...asForm })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["order", orderId] }),
+  });
+}
+
+/** Fetches a five-minute link only when someone asks to open the document (links aren't kept around). */
+export const useDocumentLink = () =>
+  useMutation({ mutationFn: ({ orderId, docId }: { orderId: string; docId: string }) => unwrap(api.GET("/v1/marketplace/orders/{id}/documents/{docId}", { params: { path: { id: orderId, docId } } })) });
+
+export const useBuyerVerification = (enabled = true) =>
+  useQuery({ queryKey: ["buyer-verification"] as const, queryFn: () => unwrap(api.GET("/v1/marketplace/buyer-verification")), enabled, staleTime: 300_000 });
+
+export function useSubmitBuyerVerification() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (f: { companyName: string; registrationNumber: string; companyCountry: string; website?: string; importLicence?: string; registrationDoc: File; licenceDoc?: File }) =>
+      unwrap(api.POST("/v1/marketplace/buyer-verification", { body: form(f) as never, ...asForm })),
+    onSuccess: (v) => { if (v) qc.setQueryData(["buyer-verification"], v); },
   });
 }

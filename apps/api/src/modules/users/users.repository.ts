@@ -15,6 +15,7 @@ export function toUserDto(u: UserRow) {
     avatarUrl: u.avatarUrl,
     role: u.role,
     country: u.countryIso2,
+    residenceCountry: u.residenceCountry ?? u.countryIso2,
     organisationId: u.organisationId,
     totpEnabled: Boolean(u.totpEnabledAt),
     deletionScheduledAt: u.deletionScheduledAt?.toISOString() ?? null,

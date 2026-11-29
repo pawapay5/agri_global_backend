@@ -1708,6 +1708,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/buyers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Business checks from buyers. Document links expire after five minutes; views are audited. */
+        get: operations["admin_buyers_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/buyers/{userId}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["admin_buyers_decide"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/kyc": {
         parameters: {
             query?: never;
@@ -2426,6 +2459,74 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["market_offer_respond"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/marketplace/orders/{id}/shipment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Seller (or admin) records carrier and tracking; the buyer is notified. Export orders need this before they can be marked shipped. */
+        put: operations["market_order_shipment"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/marketplace/orders/{id}/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a trade document (PDF or image, up to 10 MB). Stored privately; the other party is notified. */
+        post: operations["market_order_document_upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/marketplace/orders/{id}/documents/{docId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A five-minute download link, for the buyer, the seller and admins only. */
+        get: operations["market_order_document_link"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/marketplace/buyer-verification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["market_buyer_verification_get"];
+        put?: never;
+        /** Send company details for the business check large orders need. Allowed when none is pending or the last was rejected. */
+        post: operations["market_buyer_verification_submit"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3257,7 +3358,10 @@ export interface components {
             email: string;
             password: string;
             fullName: string;
+            /** @description The market they use (a country AgriPrice covers) */
             country: string;
+            /** @description Where they live (any country) */
+            residenceCountry?: string;
             role?: components["schemas"]["Role"];
             locale?: string;
             /** @constant */
@@ -3408,6 +3512,11 @@ export interface components {
             role: components["schemas"]["Role"];
             /** @example GH */
             country: string;
+            /**
+             * @description Where the person lives
+             * @example GH
+             */
+            residenceCountry?: string;
             /** Format: uuid */
             organisationId?: string | null;
             totpEnabled: boolean;
@@ -3424,6 +3533,7 @@ export interface components {
              */
             role?: "farmer" | "trader" | "consumer" | "researcher" | "student" | "policymaker";
             country?: string;
+            residenceCountry?: string;
             /** Format: uri */
             avatarUrl?: string | null;
         };
@@ -4777,6 +4887,55 @@ export interface components {
                 count: number;
             }[];
         };
+        BuyerVerification: {
+            /** @enum {string} */
+            status: "none" | "pending" | "verified" | "rejected";
+            /** @example Rotterdam Foods BV */
+            companyName?: string;
+            /** @example KVK 12345678 */
+            registrationNumber?: string;
+            /** @example NL */
+            companyCountry?: string;
+            website?: null | string;
+            importLicence?: null | string;
+            /** Format: date-time */
+            submittedAt?: string;
+            rejectionReason?: null | string;
+        };
+        BuyerApplication: {
+            /** Format: uuid */
+            userId: string;
+            /** @example Pieter de Vries */
+            fullName?: null | string;
+            /** @example pieter@example.com */
+            email?: null | string;
+            phone?: null | string;
+            /** @example NL */
+            residence?: null | string;
+            /** @enum {string} */
+            status: "pending" | "verified" | "rejected";
+            /** @example Rotterdam Foods BV */
+            companyName: string;
+            /** @example KVK 12345678 */
+            registrationNumber: string;
+            /** @example NL */
+            companyCountry: string;
+            website?: null | string;
+            importLicence?: null | string;
+            /**
+             * Format: uri
+             * @example https://example.com/reg.pdf
+             */
+            registrationDocUrl: string;
+            /** Format: uri */
+            licenceDocUrl?: null | string;
+            /** Format: date-time */
+            submittedAt: string;
+            /** Format: date-time */
+            reviewedAt?: null | string;
+            reviewedBy?: null | string;
+            rejectionReason?: null | string;
+        };
         KycApplication: {
             /** Format: uuid */
             userId: string;
@@ -4818,6 +4977,20 @@ export interface components {
             rejectionReason: null | string;
         };
         SellerProfile: {
+            /** @description Public track record over the last 12 months (public profile only) */
+            trust?: {
+                /** @example 18 */
+                completedOrders?: number;
+                /** @example 4 */
+                exportOrdersCompleted?: number;
+                /**
+                 * @description Shown once the seller has at least 5 orders
+                 * @example 5
+                 */
+                disputeRatePct?: null | number;
+                /** Format: date */
+                memberSince?: string;
+            };
             /** Format: uuid */
             userId?: string;
             displayName?: string;
@@ -4872,6 +5045,7 @@ export interface components {
             /** Format: uuid */
             regionId?: string;
             location?: components["schemas"]["GeoPoint"];
+            export?: components["schemas"]["ExportTerms"];
         };
         ListingUpdate: {
             title?: string;
@@ -4886,7 +5060,37 @@ export interface components {
             harvestDate?: string;
             /** @enum {string} */
             status?: "draft" | "active" | "removed";
+            /** @description null turns export off */
+            export?: components["schemas"]["ExportTerms"] | null;
         };
+        ExportTerms: {
+            /**
+             * @example [
+             *       "FOB",
+             *       "CIF"
+             *     ]
+             */
+            terms: components["schemas"]["Incoterm"][];
+            /**
+             * @description Required for FOB and CIF
+             * @example Tema
+             */
+            port?: string | null;
+            /**
+             * @example [
+             *       "phytosanitary",
+             *       "certificate_of_origin"
+             *     ]
+             */
+            documents?: ("phytosanitary" | "certificate_of_origin" | "quality_certificate" | "fumigation" | "organic")[];
+            /** @description Smallest export order */
+            minQuantity?: components["schemas"]["Decimal"] | null;
+        };
+        /**
+         * @description Incoterms 2020: EXW/FCA the buyer's agent collects; FOB the seller loads at the named port; CIF/DAP the seller pays freight to the buyer's port or address
+         * @enum {string}
+         */
+        Incoterm: "EXW" | "FCA" | "FOB" | "CIF" | "DAP";
         Listing: {
             /** Format: uuid */
             id?: string;
@@ -4924,6 +5128,8 @@ export interface components {
             /** @description vs. 30-day regional (else national) market average */
             priceDeviationPct?: null | number;
             photos?: components["schemas"]["Photo"][];
+            /** @description Set when the listing is offered to overseas buyers */
+            export?: components["schemas"]["ExportTerms"] | null;
             favourite?: boolean;
             /** Format: date-time */
             publishedAt?: string | null;
@@ -4942,12 +5148,21 @@ export interface components {
              * @description Required when sent as a chat message
              */
             listingId?: string;
+            incoterm?: components["schemas"]["Incoterm"];
+            destinationCountry?: string;
+            /** @example Rotterdam */
+            destinationPort?: string;
+            note?: string;
         };
         OfferResponse: {
             /** @enum {string} */
             action: "accept" | "reject" | "counter" | "withdraw";
             pricePerUnit?: components["schemas"]["Decimal"];
             quantity?: components["schemas"]["Decimal"];
+            /** @description Seller only: freight to the buyer's port or address (CIF/DAP) */
+            freight?: components["schemas"]["Decimal"];
+            leadTimeDays?: number;
+            note?: string;
         };
         Offer: {
             /** Format: uuid */
@@ -4962,6 +5177,16 @@ export interface components {
             fromUserId?: string;
             /** Format: uuid */
             parentId?: string | null;
+            export?: null | {
+                incoterm?: components["schemas"]["Incoterm"];
+                destinationCountry?: string | null;
+                destinationPort?: string | null;
+                freight?: string | null;
+                leadTimeDays?: number | null;
+                note?: string | null;
+                /** @description True until the seller quotes freight for CIF/DAP */
+                freightNeeded?: boolean;
+            };
             quantity?: components["schemas"]["Decimal"];
             pricePerUnit?: components["schemas"]["Decimal"];
             status?: string;
@@ -5072,6 +5297,69 @@ export interface components {
             disputeId?: string | null;
             /** Format: date-time */
             createdAt?: string;
+            trade?: {
+                /** @enum {string} */
+                type?: "domestic" | "export";
+                incoterm?: components["schemas"]["Incoterm"] | null;
+                /** @example NL */
+                destinationCountry?: string | null;
+                /** @example Rotterdam */
+                destinationPort?: string | null;
+            };
+            shipment?: null | {
+                /** @enum {string} */
+                mode: "sea" | "air" | "road" | "courier";
+                /** @example Maersk */
+                carrier: string;
+                /** @example MSKU1234567 */
+                trackingNumber: string;
+                /** Format: uri */
+                trackingUrl?: string | null;
+                /** Format: date */
+                departedAt?: string | null;
+                /** Format: date */
+                eta?: string | null;
+                /** Format: date-time */
+                updatedAt?: string;
+            };
+            documents?: {
+                /** Format: uuid */
+                id?: string;
+                kind?: string;
+                fileName?: string;
+                sizeBytes?: number;
+                /** @enum {string} */
+                uploadedBy?: "buyer" | "seller" | "admin";
+                /** Format: date-time */
+                createdAt?: string;
+            }[];
+            updates?: {
+                /** @enum {string} */
+                kind?: "shipment" | "document" | "note";
+                body?: {
+                    [key: string]: unknown;
+                };
+                actor?: string;
+                /** Format: date-time */
+                at?: string;
+            }[];
+            /** @description Shown to the seller and admins */
+            buyer?: null | {
+                name?: string | null;
+                /** @example NL */
+                country?: string | null;
+                /** Format: date */
+                memberSince?: string;
+                completedOrders?: number;
+                business?: null | {
+                    company?: string;
+                    country?: string;
+                };
+            };
+            seller?: null | {
+                displayName?: string;
+                verified?: boolean;
+            };
         };
         OrderPage: {
             data: components["schemas"]["Order"][];
@@ -8506,6 +8794,62 @@ export interface operations {
             403: components["responses"]["Problem"];
         };
     };
+    admin_buyers_list: {
+        parameters: {
+            query?: {
+                status?: "pending" | "verified" | "rejected";
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Applications */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        data: components["schemas"]["BuyerApplication"][];
+                        /** @example 300 */
+                        linksExpireInSeconds: number;
+                    };
+                };
+            };
+        };
+    };
+    admin_buyers_decide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    decision: "approve" | "reject";
+                    reason?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Decided */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Problem"];
+        };
+    };
     admin_kyc_list: {
         parameters: {
             query?: {
@@ -9564,6 +9908,8 @@ export interface operations {
                 sort?: "recent" | "lowest" | "highest" | "nearest";
                 lat?: number;
                 lng?: number;
+                /** @description Only listings offered for export */
+                export_only?: boolean;
                 cursor?: components["parameters"]["Cursor"];
                 limit?: components["parameters"]["Limit"];
             };
@@ -9867,6 +10213,165 @@ export interface operations {
                     "application/json": components["schemas"]["Offer"];
                 };
             };
+        };
+    };
+    market_order_shipment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    mode: "sea" | "air" | "road" | "courier";
+                    carrier: string;
+                    trackingNumber: string;
+                    /** Format: uri */
+                    trackingUrl?: string;
+                    /** Format: date */
+                    departedAt?: string;
+                    /** Format: date */
+                    eta?: string;
+                    note?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Saved */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            403: components["responses"]["Problem"];
+            409: components["responses"]["Problem"];
+        };
+    };
+    market_order_document_upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** @enum {string} */
+                    kind: "commercial_invoice" | "packing_list" | "phytosanitary" | "certificate_of_origin" | "quality_certificate" | "fumigation" | "bill_of_lading" | "airway_bill" | "import_permit" | "other";
+                    file: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Stored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uuid */
+                        id: string;
+                    };
+                };
+            };
+            422: components["responses"]["Problem"];
+        };
+    };
+    market_order_document_link: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+                docId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Link */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * Format: uri
+                         * @example https://example.com/doc.pdf
+                         */
+                        url: string;
+                        /** @example 300 */
+                        expiresInSeconds: number;
+                    };
+                };
+            };
+            404: components["responses"]["Problem"];
+        };
+    };
+    market_buyer_verification_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuyerVerification"];
+                };
+            };
+        };
+    };
+    market_buyer_verification_submit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    companyName: string;
+                    registrationNumber: string;
+                    companyCountry: string;
+                    /** Format: uri */
+                    website?: string;
+                    importLicence?: string;
+                    registrationDoc: string;
+                    licenceDoc?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Pending review */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuyerVerification"];
+                };
+            };
+            409: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
         };
     };
     market_cart_get: {

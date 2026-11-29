@@ -20,7 +20,7 @@ async function axe(page: Page) {
 }
 
 const PAGES = ["/en/admin", "/en/admin/prices/review", "/en/admin/prices/import", "/en/admin/catalogue", "/en/admin/countries", "/en/admin/users",
-  "/en/admin/moderation", "/en/admin/disputes", "/en/admin/payouts", "/en/admin/reconciliation", "/en/admin/broadcasts", "/en/admin/models", "/en/admin/audit", "/en/admin/kyc"];
+  "/en/admin/moderation", "/en/admin/disputes", "/en/admin/payouts", "/en/admin/reconciliation", "/en/admin/broadcasts", "/en/admin/models", "/en/admin/audit", "/en/admin/kyc", "/en/admin/buyers"];
 
 for (const path of PAGES) {
   test(`${path} renders from the API and is axe-clean`, async ({ page }) => {

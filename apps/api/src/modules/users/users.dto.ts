@@ -10,6 +10,7 @@ export class UserUpdateDto {
   @ApiPropertyOptional() @IsOptional() @IsString() @Length(1, 120) fullName?: string;
   @ApiPropertyOptional({ enum: SELF_ASSIGNABLE_ROLES }) @IsOptional() @IsIn(SELF_ASSIGNABLE_ROLES) role?: string;
   @ApiPropertyOptional() @IsOptional() @Matches(/^[A-Z]{2}$/) country?: string;
+  @ApiPropertyOptional({ description: "Where the person lives (any country)" }) @IsOptional() @Matches(/^[A-Z]{2}$/) residenceCountry?: string;
   @ApiPropertyOptional({ nullable: true }) @IsOptional() @ValidateIf((_, v) => v !== null) @IsUrl({ protocols: ["https"] }) avatarUrl?: string | null;
 }
 

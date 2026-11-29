@@ -13,6 +13,7 @@ import { StorageService } from "../../common/storage/storage.service";
 import { MediaService } from "../uploads/media.service";
 import { FieldCipher } from "../../common/crypto/crypto";
 import { deliveryFee, DeliverySettings, priceFlag, stockStatus } from "./marketplace.logic";
+import { canAgree, exportRequestProblem, needsFreight, trustSummary } from "./trade.logic";
 
 const OFFER_TTL_HOURS = 48;
 
@@ -21,6 +22,7 @@ interface ListingRow {
   title: string; description: string | null; price_per_unit: string; currency: string; unit_code: string; quantity: string; min_order_qty: string;
   low_stock_threshold: string | null; quality_grade: string | null; harvest_date: Date | null; region_id: string | null; lat: number | null; lng: number | null;
   status: string; price_flag: string | null; price_deviation_pct: number | null; published_at: Date | null; created_at: Date;
+  export_terms?: string[]; export_port?: string | null; export_docs?: string[]; export_min_qty?: string | null;
   display_name?: string; verified?: boolean; rating_avg?: string | null; response_time_mins?: number | null; distance_km?: number | null; fav?: boolean;
 }
 const LISTING_COLS = `l.*, ST_Y(l.location::geometry) AS lat, ST_X(l.location::geometry) AS lng, sp.display_name, sp.kyc_status = 'verified' AS verified,
@@ -64,7 +66,19 @@ export class MarketplaceService {
   async seller(id: string) {
     const s = await this.sql.one(`SELECT * FROM seller_profiles WHERE user_id = $1`, [id]);
     if (!s) throw AppError.notFound("seller");
-    return this.sellerDto(s, false, await this.activeCount(id));
+    return { ...this.sellerDto(s, false, await this.activeCount(id)), trust: await this.trust(id) };
+  }
+
+  /** Track record over the last 12 months, from real orders (exported through the public seller profile). */
+  async trust(sellerId: string) {
+    const r = await this.sql.one<{ completed: number; export_completed: number; disputed: number; total: number; since: Date }>(
+      `SELECT count(*) FILTER (WHERE o.status = 'completed')::int AS completed,
+              count(*) FILTER (WHERE o.status = 'completed' AND o.trade_type = 'export')::int AS export_completed,
+              count(*) FILTER (WHERE o.status = 'disputed' OR EXISTS (SELECT 1 FROM disputes d WHERE d.order_id = o.id))::int AS disputed,
+              count(*) FILTER (WHERE o.status NOT IN ('pending_payment','cancelled'))::int AS total,
+              (SELECT created_at FROM users WHERE id = $1) AS since
+       FROM orders o WHERE o.seller_id = $1 AND o.created_at > now() - interval '12 months'`, [sellerId]);
+    return trustSummary({ completed: r?.completed ?? 0, exportCompleted: r?.export_completed ?? 0, disputed: r?.disputed ?? 0, total: r?.total ?? 0, since: r?.since ?? new Date() });
   }
 
   private async activeCount(id: string) {
@@ -122,6 +136,7 @@ export class MarketplaceService {
       location: l.lat != null && l.lng != null ? { lat: Math.round(l.lat * 100) / 100, lng: Math.round(l.lng * 100) / 100 } : null, // ~1 km precision publicly
       distanceKm: l.distance_km != null ? Math.round(l.distance_km * 10) / 10 : null, status: l.status, priceFlag: l.price_flag, priceDeviationPct: l.price_deviation_pct,
       photos: photos.map((p) => ({ id: p.id, position: p.position, width: p.width, height: p.height, urls: this.media.urls(p.variants) })),
+      export: l.export_terms?.length ? { terms: l.export_terms, port: l.export_port ?? null, documents: l.export_docs ?? [], minQuantity: l.export_min_qty ?? null } : null,
       favourite: viewerId ? Boolean(l.fav) : false, publishedAt: l.published_at?.toISOString() ?? null, createdAt: l.created_at.toISOString(),
     };
   }
@@ -183,6 +198,7 @@ export class MarketplaceService {
       [user.id, seller.country_iso2, d.type, d.serviceKind ?? null, categoryId, d.commodityId ?? null, d.title, d.description ?? null, d.pricePerUnit, d.currency, d.unit, pc.perKg,
         d.quantity, d.minOrderQty ?? null, d.lowStockThreshold ?? null, d.qualityGrade ?? null, d.harvestDate ?? null, regionId, d.location?.lat ?? null, d.location?.lng ?? null, pc.flag, pc.deviationPct]);
     if (pc.flag) await this.flagForReview(row!.id, pc.flag, pc.deviationPct);
+    await this.saveExport(row!.id, d.export);
     return this.get(row!.id, user);
   }
 
@@ -220,7 +236,17 @@ export class MarketplaceService {
       [id, d.title ?? null, d.description ?? null, price, qty, d.minOrderQty ?? null, d.lowStockThreshold ?? null, d.qualityGrade ?? null, d.harvestDate ?? null, status,
         Boolean(pc), pc?.perKg ?? null, pc?.flag ?? null, pc?.deviationPct ?? null]);
     if (pc?.flag) await this.flagForReview(id, pc.flag, pc.deviationPct);
+    if (d.export !== undefined) await this.saveExport(id, d.export);
     return this.get(id, user);
+  }
+
+  /** Export terms on a listing: null switches export off. */
+  private async saveExport(id: string, e: { terms: string[]; port?: string | null; documents?: string[]; minQuantity?: string | null } | null | undefined) {
+    if (e === undefined) return;
+    const terms = [...new Set(e?.terms ?? [])];
+    if (terms.some((t) => t === "FOB" || t === "CIF") && !e?.port?.trim()) throw AppError.unprocessable("export_port_required", "Name the port the goods leave from (for example Tema) for FOB or CIF");
+    await this.sql.exec(`UPDATE listings SET export_terms = $2, export_port = $3, export_docs = $4, export_min_qty = $5 WHERE id = $1`,
+      [id, terms, terms.length ? e?.port?.trim() || null : null, terms.length ? [...new Set(e?.documents ?? [])] : [], terms.length ? e?.minQuantity ?? null : null]);
   }
 
   async search(q: Record<string, any>, viewer: AuthUser | null) {
@@ -244,9 +270,10 @@ export class MarketplaceService {
          AND ($8::numeric IS NULL OR l.price_per_unit >= $8) AND ($9::numeric IS NULL OR l.price_per_unit <= $9)
          AND ($13::text IS NULL OR (${keyExpr}, l.id::text) ${cmp} ($13, $14))
          AND ($10::boolean IS FALSE OR l.location IS NOT NULL)
+         AND ($17::boolean IS NOT TRUE OR cardinality(l.export_terms) > 0)
        ORDER BY ${orderExpr} LIMIT $16`,
       [q.country, q.q ?? null, q.type ?? null, q.service_kind ?? null, q.category_id ?? null, q.commodity_id ?? null, q.region_id ?? null, q.min_price ?? null, q.max_price ?? null,
-        near, q.lat ?? null, q.lng ?? null, c?.k ?? null, c?.id ?? null, viewer?.id ?? null, q.limit + 1]);
+        near, q.lat ?? null, q.lng ?? null, c?.k ?? null, c?.id ?? null, viewer?.id ?? null, q.limit + 1, q.export_only ?? null]);
     const page = rows.slice(0, q.limit); const last = page[page.length - 1];
     return { data: await Promise.all(page.map((l) => this.listingDto(l, viewer?.id))), nextCursor: rows.length > q.limit && last ? cursor.encode({ k: last.k, id: last.id }) : null };
   }
@@ -303,18 +330,28 @@ export class MarketplaceService {
   // ── offers ──
   private offerDto(o: Record<string, any>) {
     return { id: o.id, listingId: o.listing_id, buyerId: o.buyer_id, sellerId: o.seller_id, fromUserId: o.from_user_id, parentId: o.parent_id,
-      quantity: o.quantity, pricePerUnit: o.price_per_unit, status: o.status, expiresAt: o.expires_at.toISOString(), createdAt: o.created_at.toISOString() };
+      quantity: o.quantity, pricePerUnit: o.price_per_unit, status: o.status, expiresAt: o.expires_at.toISOString(), createdAt: o.created_at.toISOString(),
+      export: o.incoterm ? { incoterm: o.incoterm, destinationCountry: o.destination_country ?? null, destinationPort: o.destination_port ?? null,
+        freight: o.freight ?? null, leadTimeDays: o.lead_time_days ?? null, note: o.note ?? null, freightNeeded: needsFreight(o.incoterm) && o.freight == null } : null };
   }
 
-  async createOffer(user: AuthUser, listingId: string, d: { quantity: string; pricePerUnit: string }) {
+  async createOffer(user: AuthUser, listingId: string, d: { quantity: string; pricePerUnit: string; incoterm?: string; destinationCountry?: string; destinationPort?: string; note?: string }) {
     const l = await this.load(listingId);
     if (!l || !["active", "low_stock"].includes(l.status)) throw AppError.notFound("listing");
     if (l.seller_id === user.id) throw AppError.unprocessable("own_listing", "You can't make an offer on your own listing");
-    if (new Decimal(d.quantity).gt(l.quantity) || new Decimal(d.quantity).lt(l.min_order_qty)) throw AppError.unprocessable("quantity_invalid", `Offer between ${l.min_order_qty} and ${l.quantity} ${l.unit_code}`);
+    if (d.incoterm) {
+      // An export quote request: terms, destination and the export minimum come from the listing.
+      const p = exportRequestProblem({ export_terms: l.export_terms ?? [], export_min_qty: l.export_min_qty ?? null, export_port: l.export_port ?? null, min_order_qty: l.min_order_qty, quantity: l.quantity },
+        { incoterm: d.incoterm, destinationCountry: d.destinationCountry, quantity: d.quantity });
+      if (p) throw AppError.unprocessable(p.code, p.detail);
+    } else if (new Decimal(d.quantity).gt(l.quantity) || new Decimal(d.quantity).lt(l.min_order_qty)) {
+      throw AppError.unprocessable("quantity_invalid", `Offer between ${l.min_order_qty} and ${l.quantity} ${l.unit_code}`);
+    }
     if (await this.blocked(user.id, l.seller_id)) throw AppError.forbidden("blocked");
     const o = await this.sql.one(
-      `INSERT INTO offers (listing_id, buyer_id, seller_id, from_user_id, quantity, price_per_unit, expires_at) VALUES ($1,$2,$3,$2,$4,$5, now() + make_interval(hours => $6)) RETURNING *`,
-      [listingId, user.id, l.seller_id, d.quantity, d.pricePerUnit, OFFER_TTL_HOURS]);
+      `INSERT INTO offers (listing_id, buyer_id, seller_id, from_user_id, quantity, price_per_unit, expires_at, incoterm, destination_country, destination_port, note)
+       VALUES ($1,$2,$3,$2,$4,$5, now() + make_interval(hours => $6), $7, $8, $9, $10) RETURNING *`,
+      [listingId, user.id, l.seller_id, d.quantity, d.pricePerUnit, OFFER_TTL_HOURS, d.incoterm ?? null, d.destinationCountry ?? null, d.destinationPort?.trim() || null, d.note?.trim() || null]);
     await this.event("offer", l, user.id);
     await this.queue.dispatch({ userId: l.seller_id, category: "market_update", templateKey: "offer.new", params: { title: "New offer", body: `New offer on "${l.title}": ${l.currency} ${d.pricePerUnit}/${l.unit_code}` },
       data: { offerId: o!.id, listingId }, dedupeKey: `offer:${o!.id}` });
@@ -326,7 +363,7 @@ export class MarketplaceService {
     return rows.map((o) => this.offerDto(o));
   }
 
-  async respondOffer(user: AuthUser, id: string, d: { action: "accept" | "reject" | "counter" | "withdraw"; pricePerUnit?: string; quantity?: string }) {
+  async respondOffer(user: AuthUser, id: string, d: { action: "accept" | "reject" | "counter" | "withdraw"; pricePerUnit?: string; quantity?: string; freight?: string; leadTimeDays?: number; note?: string }) {
     return this.sql.tx(async (c) => {
       const o = (await c.query(`SELECT * FROM offers WHERE id = $1 FOR UPDATE`, [id])).rows[0];
       if (!o || (o.buyer_id !== user.id && o.seller_id !== user.id)) throw AppError.notFound("offer");
@@ -338,6 +375,9 @@ export class MarketplaceService {
         return this.offerDto({ ...o, status: "withdrawn" });
       }
       if (!isRecipient) throw AppError.forbidden("cannot_respond_to_own_offer");
+      if (d.action === "accept" && !canAgree(o)) {
+        throw AppError.unprocessable("freight_required", "For CIF or DAP the seller must quote freight first: send a counter-offer with the freight amount");
+      }
       if (d.action === "accept" || d.action === "reject") {
         const status = d.action === "accept" ? "accepted" : "rejected";
         await c.query(`UPDATE offers SET status = $2, expires_at = CASE WHEN $2 = 'accepted' THEN now() + interval '48 hours' ELSE expires_at END WHERE id = $1`, [id, status]);
@@ -350,11 +390,19 @@ export class MarketplaceService {
         return this.offerDto({ ...o, status });
       }
       if (!d.pricePerUnit) throw AppError.unprocessable("price_required", "A counter-offer needs a price");
+      // Freight is the seller's to quote; the buyer's counter keeps the seller's last freight figure.
+      const sellerCounter = user.id === o.seller_id;
+      if (d.freight != null && !sellerCounter) throw AppError.forbidden("freight_seller_only", "Only the seller quotes freight");
+      if (sellerCounter && needsFreight(o.incoterm) && d.freight == null && o.freight == null) {
+        throw AppError.unprocessable("freight_required", "Add the freight cost to the buyer's port or address for CIF or DAP");
+      }
       await c.query(`UPDATE offers SET status = 'countered' WHERE id = $1`, [id]);
       const counter = (await c.query(
-        `INSERT INTO offers (listing_id, buyer_id, seller_id, parent_id, from_user_id, quantity, price_per_unit, expires_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7, now() + interval '48 hours') RETURNING *`,
-        [o.listing_id, o.buyer_id, o.seller_id, id, user.id, d.quantity ?? o.quantity, d.pricePerUnit])).rows[0];
+        `INSERT INTO offers (listing_id, buyer_id, seller_id, parent_id, from_user_id, quantity, price_per_unit, expires_at,
+           incoterm, destination_country, destination_port, freight, lead_time_days, note)
+         VALUES ($1,$2,$3,$4,$5,$6,$7, now() + interval '48 hours', $8, $9, $10, $11, $12, $13) RETURNING *`,
+        [o.listing_id, o.buyer_id, o.seller_id, id, user.id, d.quantity ?? o.quantity, d.pricePerUnit, o.incoterm, o.destination_country, o.destination_port,
+          sellerCounter ? d.freight ?? o.freight : o.freight, sellerCounter ? d.leadTimeDays ?? o.lead_time_days : o.lead_time_days, d.note?.trim() || null])).rows[0];
       await this.queue.dispatch({ userId: o.from_user_id, category: "market_update", templateKey: "offer.update", params: { title: "Counter-offer", body: `You received a counter-offer: ${d.pricePerUnit} per unit.` }, data: { offerId: counter.id }, dedupeKey: `offer:${counter.id}` });
       return this.offerDto(counter);
     });

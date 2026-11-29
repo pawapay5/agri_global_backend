@@ -1,6 +1,7 @@
 "use client";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useLocale, useTranslations } from "next-intl";
+import { useMemo } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { z } from "@/lib/zod";
 import { useFeedback, useProblemMessage } from "@/components/feedback/feedback";
@@ -8,8 +9,10 @@ import { SocialSignIn } from "@/components/auth/social";
 import { Button, FieldError, Input, Label } from "@/components/ui/primitives";
 import { Link, useRouter } from "@/i18n/navigation";
 import { bff } from "@/lib/auth/client";
+import { sortedCountries } from "@/lib/world-countries";
 
-/** Everyday roles people choose themselves; staff roles are given by an admin. Everyone can buy; selling needs an ID check. */
+export const marketFor = (residence: string, markets: string[]) => (markets.includes(residence) ? residence : markets[0] ?? "GH");
+
 export const SIGNUP_ROLES = ["farmer", "trader", "consumer", "researcher", "student", "policymaker"] as const;
 
 const schema = z.object({
@@ -28,14 +31,15 @@ export function SignupForm({ countries }: { countries: { iso2: string; name: str
   const router = useRouter();
   const f = useForm<Values>({ resolver: zodResolver(schema), defaultValues: { country: countries[0]?.iso2 ?? "GH" } as Partial<Values> });
   const countryValue = useWatch({ control: f.control, name: "country" });
+  const world = useMemo(() => sortedCountries(locale), [locale]);
   const feedback = useFeedback();
   const problem = useProblemMessage();
   const err = (p: { code: string; detail?: string }) => feedback.error(problem(p));
 
   const onSubmit = f.handleSubmit(async (v) => {
-    const r = await bff("register", { ...v, locale });
+    const market = marketFor(v.country, countries.map((c) => c.iso2));
+    const r = await bff("register", { ...v, country: market, residenceCountry: v.country, locale });
     if (!r.ok) return err(r.problem);
-    // The backend has emailed a verification code; confirm it before entering the app.
     router.replace({ pathname: "/verify", query: { email: v.email } });
   });
 
@@ -59,17 +63,18 @@ export function SignupForm({ countries }: { countries: { iso2: string; name: str
         <div className="space-y-1.5"><Label htmlFor="email">{t("email")}</Label><Input id="email" type="email" autoComplete="email" {...f.register("email")} /><FieldError>{f.formState.errors.email?.message}</FieldError></div>
         <div className="space-y-1.5"><Label htmlFor="password">{t("password")}</Label><Input id="password" type="password" autoComplete="new-password" {...f.register("password")} /><FieldError>{f.formState.errors.password?.message}</FieldError></div>
         <div className="space-y-1.5">
-          <Label htmlFor="country">{t("country")}</Label>
+          <Label htmlFor="country">{t("residence")}</Label>
           <select id="country" className="h-11 w-full rounded-xl border border-border bg-background px-3 text-sm" {...f.register("country")}>
-            {countries.map((c) => <option key={c.iso2} value={c.iso2}>{c.name}</option>)}
+            {world.map((c) => <option key={c.code} value={c.code}>{c.name}</option>)}
           </select>
+          {countryValue && !countries.some((c) => c.iso2 === countryValue) ? <p className="text-xs text-muted-fg">{t("overseasHint", { market: countries[0]?.name ?? "Ghana" })}</p> : null}
         </div>
         <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1 accent-[var(--brand)]" {...f.register("acceptTerms")} />{t("terms")}</label>
         <FieldError>{f.formState.errors.acceptTerms?.message}</FieldError>
         <Button type="submit" className="w-full" disabled={f.formState.isSubmitting}>{t("signup")}</Button>
       </form>
       <p className="text-center text-xs uppercase tracking-wide text-muted-fg">{t("or")}</p>
-      <SocialSignIn country={countryValue ?? "GH"} onResult={(_s, isNewUser) => window.location.assign(`/${locale}/app${isNewUser ? "/onboarding" : ""}`)} onError={err} />
+      <SocialSignIn country={marketFor(countryValue ?? "GH", countries.map((c) => c.iso2))} onResult={(_s, isNewUser) => window.location.assign(`/${locale}/app${isNewUser ? "/onboarding" : ""}`)} onError={err} />
       <p className="text-center text-sm">{t("haveAccount")} <Link href="/login" className="font-semibold text-brand hover:underline">{t("login")}</Link></p>
     </div>
   );

@@ -1302,6 +1302,23 @@ paths:
       responses:
         "200": { description: Totals, content: { application/json: { schema: { $ref: "#/components/schemas/AdminStats" } } } }
         "403": { $ref: "#/components/responses/Problem" }
+  /v1/admin/buyers:
+    get:
+      tags: [admin]
+      operationId: admin_buyers_list
+      summary: Business checks from buyers. Document links expire after five minutes; views are audited.
+      parameters: [{ name: status, in: query, schema: { type: string, enum: [pending, verified, rejected], default: pending } }, { $ref: "#/components/parameters/Limit" }]
+      responses:
+        "200": { description: Applications, content: { application/json: { schema: { type: object, required: [data, linksExpireInSeconds], properties: { data: { type: array, items: { $ref: "#/components/schemas/BuyerApplication" } }, linksExpireInSeconds: { type: integer, examples: [300] } } } } } }
+  /v1/admin/buyers/{userId}/decision:
+    post:
+      tags: [admin]
+      operationId: admin_buyers_decide
+      parameters: [{ name: userId, in: path, required: true, schema: { type: string, format: uuid } }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [decision], properties: { decision: { type: string, enum: [approve, reject] }, reason: { type: string, minLength: 5, maxLength: 500 } } } } } }
+      responses:
+        "204": { description: Decided }
+        "404": { $ref: "#/components/responses/Problem" }
   /v1/admin/kyc:
     get:
       tags: [admin]
@@ -1684,6 +1701,7 @@ paths:
         - { name: sort, in: query, schema: { type: string, enum: [recent, lowest, highest, nearest], default: recent } }
         - { name: lat, in: query, schema: { type: number, minimum: -90, maximum: 90 } }
         - { name: lng, in: query, schema: { type: number, minimum: -180, maximum: 180 } }
+        - { name: export_only, in: query, schema: { type: boolean }, description: Only listings offered for export }
         - $ref: "#/components/parameters/Cursor"
         - $ref: "#/components/parameters/Limit"
       responses:
@@ -1778,6 +1796,65 @@ paths:
       requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/OfferResponse" } } } }
       responses:
         "200": { description: Updated offer (or the counter-offer), content: { application/json: { schema: { $ref: "#/components/schemas/Offer" } } } }
+  /v1/marketplace/orders/{id}/shipment:
+    put:
+      tags: [marketplace]
+      operationId: market_order_shipment
+      summary: Seller (or admin) records carrier and tracking; the buyer is notified. Export orders need this before they can be marked shipped.
+      parameters: [{ $ref: "#/components/parameters/IdPath" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mode, carrier, trackingNumber]
+              properties:
+                mode: { type: string, enum: [sea, air, road, courier] }
+                carrier: { type: string, minLength: 2, maxLength: 80 }
+                trackingNumber: { type: string, minLength: 2, maxLength: 80 }
+                trackingUrl: { type: string, format: uri, maxLength: 500 }
+                departedAt: { type: string, format: date }
+                eta: { type: string, format: date }
+                note: { type: string, maxLength: 500 }
+      responses:
+        "204": { description: Saved }
+        "403": { $ref: "#/components/responses/Problem" }
+        "409": { $ref: "#/components/responses/Problem" }
+  /v1/marketplace/orders/{id}/documents:
+    post:
+      tags: [marketplace]
+      operationId: market_order_document_upload
+      summary: Add a trade document (PDF or image, up to 10 MB). Stored privately; the other party is notified.
+      parameters: [{ $ref: "#/components/parameters/IdPath" }]
+      requestBody: { required: true, content: { multipart/form-data: { schema: { type: object, required: [kind, file], properties: { kind: { type: string, enum: [commercial_invoice, packing_list, phytosanitary, certificate_of_origin, quality_certificate, fumigation, bill_of_lading, airway_bill, import_permit, other] }, file: { type: string, contentMediaType: application/pdf } } } } } }
+      responses:
+        "200": { description: Stored, content: { application/json: { schema: { type: object, required: [id], properties: { id: { type: string, format: uuid } } } } } }
+        "422": { $ref: "#/components/responses/Problem" }
+  /v1/marketplace/orders/{id}/documents/{docId}:
+    get:
+      tags: [marketplace]
+      operationId: market_order_document_link
+      summary: A five-minute download link, for the buyer, the seller and admins only.
+      parameters: [{ $ref: "#/components/parameters/IdPath" }, { name: docId, in: path, required: true, schema: { type: string, format: uuid } }]
+      responses:
+        "200": { description: Link, content: { application/json: { schema: { type: object, required: [url, expiresInSeconds], properties: { url: { type: string, format: uri, examples: ["https://example.com/doc.pdf"] }, expiresInSeconds: { type: integer, examples: [300] } } } } } }
+        "404": { $ref: "#/components/responses/Problem" }
+  /v1/marketplace/buyer-verification:
+    get:
+      tags: [marketplace]
+      operationId: market_buyer_verification_get
+      responses:
+        "200": { description: Status, content: { application/json: { schema: { $ref: "#/components/schemas/BuyerVerification" } } } }
+    post:
+      tags: [marketplace]
+      operationId: market_buyer_verification_submit
+      summary: Send company details for the business check large orders need. Allowed when none is pending or the last was rejected.
+      requestBody: { required: true, content: { multipart/form-data: { schema: { type: object, required: [companyName, registrationNumber, companyCountry, registrationDoc], properties: { companyName: { type: string, minLength: 2, maxLength: 160 }, registrationNumber: { type: string, minLength: 2, maxLength: 60 }, companyCountry: { type: string, pattern: "^[A-Za-z]{2}$" }, website: { type: string, format: uri }, importLicence: { type: string, maxLength: 60 }, registrationDoc: { type: string, contentMediaType: application/pdf }, licenceDoc: { type: string, contentMediaType: application/pdf } } } } } }
+      responses:
+        "202": { description: Pending review, content: { application/json: { schema: { $ref: "#/components/schemas/BuyerVerification" } } } }
+        "409": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
   /v1/marketplace/cart:
     get:
       tags: [marketplace]
@@ -2334,7 +2411,8 @@ components:
         email: { type: string, format: email, maxLength: 254 }
         password: { type: string, minLength: 10, maxLength: 128 }
         fullName: { type: string, minLength: 1, maxLength: 120 }
-        country: { type: string, pattern: "^[A-Z]{2}$" }
+        country: { type: string, pattern: "^[A-Z]{2}$", description: The market they use (a country AgriPrice covers) }
+        residenceCountry: { type: string, pattern: "^[A-Z]{2}$", description: Where they live (any country) }
         role: { $ref: "#/components/schemas/Role" }
         locale: { type: string, maxLength: 16 }
         acceptTerms: { const: true }
@@ -2478,6 +2556,7 @@ components:
         avatarUrl: { type: [string, "null"] }
         role: { $ref: "#/components/schemas/Role" }
         country: { type: string, examples: [GH] }
+        residenceCountry: { type: string, examples: [GH], description: Where the person lives }
         organisationId: { type: [string, "null"], format: uuid }
         totpEnabled: { type: boolean }
         deletionScheduledAt: { type: [string, "null"], format: date-time }
@@ -2488,6 +2567,7 @@ components:
         fullName: { type: string, minLength: 1, maxLength: 120 }
         role: { type: string, enum: [farmer, trader, consumer, researcher, student, policymaker], description: Users can only self-assign non-privileged roles }
         country: { type: string, pattern: "^[A-Z]{2}$" }
+        residenceCountry: { type: string, pattern: "^[A-Z]{2}$" }
         avatarUrl: { type: [string, "null"], format: uri }
     DeletionStatus:
       type: object
@@ -3674,6 +3754,39 @@ components:
             byStatus: { type: array, items: { type: object, required: [status, count], properties: { status: { type: string, examples: [completed] }, count: { type: integer, examples: [18] } } } }
             perDay: { type: array, items: { type: object, required: [date, count], properties: { date: { type: string, format: date }, count: { type: integer, examples: [12] } } } }
         forecastConfidence: { type: array, items: { type: object, required: [horizonMonths, confidence, count], properties: { horizonMonths: { type: integer, examples: [3] }, confidence: { type: string, examples: [medium] }, count: { type: integer, examples: [24] } } } }
+    BuyerVerification:
+      type: object
+      required: [status]
+      properties:
+        status: { type: string, enum: [none, pending, verified, rejected] }
+        companyName: { type: string, examples: ["Rotterdam Foods BV"] }
+        registrationNumber: { type: string, examples: ["KVK 12345678"] }
+        companyCountry: { type: string, examples: [NL] }
+        website: { type: ["null", string] }
+        importLicence: { type: ["null", string] }
+        submittedAt: { type: string, format: date-time }
+        rejectionReason: { type: ["null", string] }
+    BuyerApplication:
+      type: object
+      required: [userId, status, companyName, registrationNumber, companyCountry, registrationDocUrl, submittedAt]
+      properties:
+        userId: { type: string, format: uuid }
+        fullName: { type: ["null", string], examples: ["Pieter de Vries"] }
+        email: { type: ["null", string], examples: ["pieter@example.com"] }
+        phone: { type: ["null", string] }
+        residence: { type: ["null", string], examples: [NL] }
+        status: { type: string, enum: [pending, verified, rejected] }
+        companyName: { type: string, examples: ["Rotterdam Foods BV"] }
+        registrationNumber: { type: string, examples: ["KVK 12345678"] }
+        companyCountry: { type: string, examples: [NL] }
+        website: { type: ["null", string] }
+        importLicence: { type: ["null", string] }
+        registrationDocUrl: { type: string, format: uri, examples: ["https://example.com/reg.pdf"] }
+        licenceDocUrl: { type: ["null", string], format: uri }
+        submittedAt: { type: string, format: date-time }
+        reviewedAt: { type: ["null", string], format: date-time }
+        reviewedBy: { type: ["null", string] }
+        rejectionReason: { type: ["null", string] }
     KycApplication:
       type: object
       required: [userId, displayName, country, status, idType, idNumber, idNumberMasked, idPhotoUrl, selfieUrl, linksExpireInSeconds, submittedAt, reviewedAt, reviewedBy, rejectionReason, fullName, email, phone]
@@ -3698,6 +3811,14 @@ components:
     SellerProfile:
       type: object
       properties:
+        trust:
+          description: Public track record over the last 12 months (public profile only)
+          type: object
+          properties:
+            completedOrders: { type: integer, examples: [18] }
+            exportOrdersCompleted: { type: integer, examples: [4] }
+            disputeRatePct: { type: ["null", number], examples: [5], description: Shown once the seller has at least 5 orders }
+            memberSince: { type: string, format: date }
         userId: { type: string, format: uuid }
         displayName: { type: string }
         bio: { type: [string, "null"] }
@@ -3733,6 +3854,7 @@ components:
         harvestDate: { type: string, format: date }
         regionId: { type: string, format: uuid }
         location: { $ref: "#/components/schemas/GeoPoint" }
+        export: { $ref: "#/components/schemas/ExportTerms" }
     ListingUpdate:
       type: object
       properties:
@@ -3745,6 +3867,16 @@ components:
         qualityGrade: { type: string, enum: [A, B, C, ungraded] }
         harvestDate: { type: string, format: date }
         status: { type: string, enum: [draft, active, removed] }
+        export: { oneOf: [{ $ref: "#/components/schemas/ExportTerms" }, { type: "null" }], description: null turns export off }
+    ExportTerms:
+      type: object
+      required: [terms]
+      properties:
+        terms: { type: array, maxItems: 5, items: { $ref: "#/components/schemas/Incoterm" }, examples: [[FOB, CIF]] }
+        port: { type: [string, "null"], maxLength: 80, examples: [Tema], description: Required for FOB and CIF }
+        documents: { type: array, items: { type: string, enum: [phytosanitary, certificate_of_origin, quality_certificate, fumigation, organic] }, examples: [[phytosanitary, certificate_of_origin]] }
+        minQuantity: { oneOf: [{ $ref: "#/components/schemas/Decimal" }, { type: "null" }], description: Smallest export order, in the listing unit }
+    Incoterm: { type: string, enum: [EXW, FCA, FOB, CIF, DAP], description: "Incoterms 2020: EXW/FCA the buyer's agent collects; FOB the seller loads at the named port; CIF/DAP the seller pays freight to the buyer's port or address" }
     Listing:
       type: object
       properties:
@@ -3771,6 +3903,7 @@ components:
         priceFlag: { type: [string, "null"], enum: [far_above_market, far_below_market, null] }
         priceDeviationPct: { type: ["null", number], description: vs. 30-day regional (else national) market average }
         photos: { type: array, items: { $ref: "#/components/schemas/Photo" } }
+        export: { oneOf: [{ $ref: "#/components/schemas/ExportTerms" }, { type: "null" }], description: Set when the listing is offered to overseas buyers }
         favourite: { type: boolean }
         publishedAt: { type: [string, "null"], format: date-time }
         createdAt: { type: string, format: date-time }
@@ -3781,7 +3914,14 @@ components:
     OfferCreate:
       type: object
       required: [quantity, pricePerUnit]
-      properties: { quantity: { $ref: "#/components/schemas/Decimal" }, pricePerUnit: { $ref: "#/components/schemas/Decimal" }, listingId: { type: string, format: uuid, description: Required when sent as a chat message } }
+      properties:
+        quantity: { $ref: "#/components/schemas/Decimal" }
+        pricePerUnit: { $ref: "#/components/schemas/Decimal" }
+        listingId: { type: string, format: uuid, description: Required when sent as a chat message }
+        incoterm: { $ref: "#/components/schemas/Incoterm" }
+        destinationCountry: { type: string, pattern: "^[A-Z]{2}$" }
+        destinationPort: { type: string, maxLength: 80, examples: [Rotterdam] }
+        note: { type: string, maxLength: 1000 }
     OfferResponse:
       type: object
       required: [action]
@@ -3789,6 +3929,9 @@ components:
         action: { type: string, enum: [accept, reject, counter, withdraw] }
         pricePerUnit: { $ref: "#/components/schemas/Decimal" }
         quantity: { $ref: "#/components/schemas/Decimal" }
+        freight: { $ref: "#/components/schemas/Decimal", description: "Seller only: freight to the buyer's port or address (CIF/DAP)" }
+        leadTimeDays: { type: integer, minimum: 0, maximum: 365 }
+        note: { type: string, maxLength: 1000 }
     Offer:
       type: object
       properties:
@@ -3798,6 +3941,18 @@ components:
         sellerId: { type: string, format: uuid }
         fromUserId: { type: string, format: uuid }
         parentId: { type: [string, "null"], format: uuid }
+        export:
+          oneOf:
+            - type: "null"
+            - type: object
+              properties:
+                incoterm: { $ref: "#/components/schemas/Incoterm" }
+                destinationCountry: { type: [string, "null"] }
+                destinationPort: { type: [string, "null"] }
+                freight: { type: [string, "null"] }
+                leadTimeDays: { type: [integer, "null"] }
+                note: { type: [string, "null"] }
+                freightNeeded: { type: boolean, description: True until the seller quotes freight for CIF/DAP }
         quantity: { $ref: "#/components/schemas/Decimal" }
         pricePerUnit: { $ref: "#/components/schemas/Decimal" }
         status: { type: string }
@@ -3869,6 +4024,40 @@ components:
         events: { type: array, items: { type: object, additionalProperties: true } }
         disputeId: { type: [string, "null"], format: uuid }
         createdAt: { type: string, format: date-time }
+        trade:
+          type: object
+          properties:
+            type: { type: string, enum: [domestic, export] }
+            incoterm: { oneOf: [{ $ref: "#/components/schemas/Incoterm" }, { type: "null" }] }
+            destinationCountry: { type: [string, "null"], examples: [NL] }
+            destinationPort: { type: [string, "null"], examples: [Rotterdam] }
+        shipment:
+          oneOf:
+            - type: "null"
+            - type: object
+              required: [mode, carrier, trackingNumber]
+              properties:
+                mode: { type: string, enum: [sea, air, road, courier] }
+                carrier: { type: string, examples: [Maersk] }
+                trackingNumber: { type: string, examples: [MSKU1234567] }
+                trackingUrl: { type: [string, "null"], format: uri }
+                departedAt: { type: [string, "null"], format: date }
+                eta: { type: [string, "null"], format: date }
+                updatedAt: { type: string, format: date-time }
+        documents: { type: array, items: { type: object, properties: { id: { type: string, format: uuid }, kind: { type: string }, fileName: { type: string }, sizeBytes: { type: integer }, uploadedBy: { type: string, enum: [buyer, seller, admin] }, createdAt: { type: string, format: date-time } } } }
+        updates: { type: array, items: { type: object, properties: { kind: { type: string, enum: [shipment, document, note] }, body: { type: object, additionalProperties: true }, actor: { type: string }, at: { type: string, format: date-time } } } }
+        buyer:
+          description: Shown to the seller and admins
+          oneOf:
+            - type: "null"
+            - type: object
+              properties:
+                name: { type: [string, "null"] }
+                country: { type: [string, "null"], examples: [NL] }
+                memberSince: { type: string, format: date }
+                completedOrders: { type: integer }
+                business: { oneOf: [{ type: "null" }, { type: object, properties: { company: { type: string }, country: { type: string } } }] }
+        seller: { oneOf: [{ type: "null" }, { type: object, properties: { displayName: { type: string }, verified: { type: boolean } } }] }
     OrderPage:
       type: object
       required: [data]

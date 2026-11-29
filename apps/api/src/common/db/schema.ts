@@ -24,6 +24,7 @@ export const users = pgTable("users", {
   avatarUrl: text("avatar_url"),
   role: text("role").notNull().default("farmer"),
   countryIso2: text("country_iso2").notNull(),
+  residenceCountry: text("residence_country"),
   organisationId: uuid("organisation_id"),
   totpSecretEnc: text("totp_secret_enc"),
   totpPendingEnc: text("totp_pending_enc"),

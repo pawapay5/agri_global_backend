@@ -1,4 +1,5 @@
 "use client";
+import { OfferExport } from "./trade";
 import { AlertTriangle, ShoppingCart, Trash2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
@@ -158,6 +159,7 @@ export function BuyerOffers() {
                 </div>
                 <Badge tone={o.status === "accepted" ? "up" : o.status === "open" || o.status === "countered" ? "forecast" : "neutral"}>{ts.has(`st_${o.status}`) ? ts(`st_${o.status}`) : o.status}</Badge>
                 {o.status === "accepted" ? <Button size="sm" onClick={() => upsert.mutate({ listingId: o.listingId!, quantity: o.quantity!, offerId: o.id }, { onSuccess: () => fb.success(t("added")), onError: (e) => fb.error(problem(e as never)) })}>{t("addToCart")}</Button> : null}
+                {o.export ? <div className="basis-full"><OfferExport offer={o} viewerIsSeller={false} /></div> : null}
               </li>
             ))}
           </ul>

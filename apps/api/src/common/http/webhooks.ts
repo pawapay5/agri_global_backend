@@ -57,10 +57,22 @@ export function verifyWebhook(provider: string, req: RawRequest): void {
 }
 
 /** Records a webhook event once. Returns false if this (provider, eventId) was already received. */
+/** A delivery still being processed is left alone for this long before a retry may take it over. */
+export const WEBHOOK_RECLAIM_SECONDS = 120;
+
+/**
+ * Claims an event for processing; false means skip it. A first delivery always claims. A retry of an event that already
+ * succeeded is skipped (idempotency), but a retry of one that failed, or that never finished (a crash mid-way), claims it
+ * again. Without that, a provider's retry after a transient error was acknowledged and dropped, so a paid order could
+ * stay unpaid.
+ */
 export async function claimWebhookEvent(sql: Sql, provider: string, eventId: string, kind: string, type: string | null, payload: unknown): Promise<boolean> {
   const n = await sql.exec(
-    `INSERT INTO webhook_events (provider, event_id, kind, type, payload) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING`,
-    [provider, eventId, kind, type, JSON.stringify(payload)]);
+    `INSERT INTO webhook_events (provider, event_id, kind, type, payload) VALUES ($1,$2,$3,$4,$5)
+     ON CONFLICT (provider, event_id) DO UPDATE SET payload = EXCLUDED.payload, error = NULL, processed_at = NULL, received_at = now()
+       WHERE webhook_events.error IS NOT NULL
+          OR (webhook_events.processed_at IS NULL AND webhook_events.received_at < now() - make_interval(secs => $6))`,
+    [provider, eventId, kind, type, JSON.stringify(payload), WEBHOOK_RECLAIM_SECONDS]);
   return n > 0;
 }
 

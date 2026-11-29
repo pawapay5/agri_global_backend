@@ -24,6 +24,8 @@ export class RegisterDto extends WithDevice {
   @ApiProperty() @IsString() @MinLength(10) @MaxLength(128) password: string;
   @ApiProperty() @IsString() @Length(1, 120) fullName: string;
   @ApiProperty() @Matches(ISO2) country: string;
+  /** Where the person lives: any country. `country` is the market they use (one AgriPrice covers). */
+  @ApiPropertyOptional() @IsOptional() @Matches(ISO2) residenceCountry?: string;
   @ApiPropertyOptional({ enum: SELF_ASSIGNABLE_ROLES }) @IsOptional() @IsIn(SELF_ASSIGNABLE_ROLES) role?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(16) locale?: string;
   @ApiProperty() @Equals(true) acceptTerms: true;

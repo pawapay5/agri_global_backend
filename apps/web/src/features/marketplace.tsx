@@ -1,7 +1,8 @@
 "use client";
+import { ListingExport } from "./trade";
 import { AlertTriangle, BadgeCheck, Flag, Heart, MessageSquare, Package, Search, ShoppingCart, Star, Tag } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { parseAsFloat, parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
+import { parseAsBoolean, parseAsFloat, parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { useState } from "react";
 import { EmptyState } from "@/components/agri/empty-state";
 import { RangeTabs } from "@/components/agri/range-tabs";
@@ -80,6 +81,7 @@ export function ListingCard({ l }: { l: S["Listing"] }) {
 /** /app/marketplace (no mockup): search and filters in the URL, infinite list. */
 export function MarketplaceBrowse() {
   const t = useTranslations("mp");
+  const tt = useTranslations("trade");
   const locale = useLocale();
   const me = useMe();
   const cc = me.data?.country ?? "";
@@ -87,10 +89,10 @@ export function MarketplaceBrowse() {
   const regions = useRegions(cc);
   const [f, setF] = useQueryStates({
     q: parseAsString.withDefault(""), type: parseAsStringLiteral(TYPES).withDefault("all"), commodity: parseAsString, region: parseAsString,
-    min: parseAsFloat, max: parseAsFloat, sort: parseAsStringLiteral(SORTS).withDefault("recent"),
+    min: parseAsFloat, max: parseAsFloat, sort: parseAsStringLiteral(SORTS).withDefault("recent"), export: parseAsBoolean.withDefault(false),
   });
   const [q, setQ] = useState(f.q);
-  const listings = useListings(cc, { q: f.q, type: f.type === "all" ? undefined : f.type, commodityId: f.commodity ?? undefined, regionId: f.region ?? undefined, minPrice: f.min ?? undefined, maxPrice: f.max ?? undefined, sort: f.sort });
+  const listings = useListings(cc, { q: f.q, type: f.type === "all" ? undefined : f.type, commodityId: f.commodity ?? undefined, regionId: f.region ?? undefined, minPrice: f.min ?? undefined, maxPrice: f.max ?? undefined, sort: f.sort, exportOnly: f.export });
   const items = listings.data?.pages.flatMap((p) => p.data) ?? [];
   const select = "h-10 rounded-xl border border-border bg-background px-3 text-sm";
 
@@ -130,6 +132,7 @@ export function MarketplaceBrowse() {
               {SORTS.map((s) => <option key={s} value={s}>{t(`sort_${s}`)}</option>)}
             </select>
           </label>
+          <label className="flex items-center gap-2 self-end pb-2 text-sm"><input type="checkbox" checked={f.export} onChange={(e) => void setF({ export: e.target.checked || null })} className="accent-[var(--brand)]" />{tt("exportOnly")}</label>
         </div>
       </Card>
       {listings.isPending ? <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-72" />)}</div>
@@ -284,6 +287,8 @@ export function ListingDetail({ id }: { id: string }) {
             </div>
           ) : null}
         </Card>
+
+        <ListingExport listing={l} viewerIsSeller={mine} />
 
         <Card className="space-y-2">
           <CardTitle className="text-base">{t("seller")}</CardTitle>

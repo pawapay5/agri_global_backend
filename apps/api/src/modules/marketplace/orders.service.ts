@@ -10,12 +10,17 @@ import { QueueService } from "../../common/queue/queues";
 import { commissionFor, CommissionRule, podCommission, refund, release, capture, split } from "../payments/ledger.logic";
 import { LedgerService } from "../payments/ledger.service";
 import { deliveryFee, DeliverySettings, splitCart, stockStatus } from "./marketplace.logic";
+import { needsBuyerCheck, TradeError, tradeOf } from "./trade.logic";
+
+/** Default size (order currency) above which a buyer needs an approved business check; a country pack can override it. */
+export const DEFAULT_BUYER_CHECK_TOTAL = process.env.BUYER_CHECK_MIN_TOTAL || "50000";
 import { ActorRole, DEFAULT_MACHINE_CONFIG, MachineConfig, OrderAction, OrderStatus, PaymentMethod, roleOn, transition, TransitionError } from "./order.machine";
 
 interface OrderRow {
   id: string; checkout_id: string; buyer_id: string; seller_id: string; country_iso2: string; category_id: string | null; currency: string; status: OrderStatus;
   subtotal: string; delivery_fee: string; commission: string; total: string; payment_method: PaymentMethod; delivery_option: string; delivery_address: unknown;
   state_deadline_at: Date | null; version: number; created_at: Date;
+  trade_type?: string; incoterm?: string | null; destination_country?: string | null; destination_port?: string | null;
 }
 
 const ACTIONS: OrderAction[] = ["accept", "ship", "deliver", "confirm", "collect_cash", "cancel", "dispute"];
@@ -50,6 +55,34 @@ export class OrdersService {
       items: items.map((i) => ({ listingId: i.listing_id, title: i.title, quantity: i.quantity, unit: i.unit_code, pricePerUnit: i.price_per_unit, lineTotal: i.line_total })),
       events: events.map((e) => ({ from: e.from_status, to: e.to_status, actor: e.actor_role, reason: e.reason, at: e.created_at.toISOString() })),
       disputeId: dispute?.id ?? null, createdAt: o.created_at.toISOString(),
+      trade: { type: o.trade_type ?? "domestic", incoterm: o.incoterm ?? null, destinationCountry: o.destination_country ?? null, destinationPort: o.destination_port ?? null },
+      ...(await this.tracking(o, role)),
+    };
+  }
+
+  /** Shipment, trade documents, updates and the counterpart's trust signals for the order page. */
+  private async tracking(o: OrderRow, role: ActorRole | null) {
+    const [shipment, docs, updates, buyer, seller] = await Promise.all([
+      this.sql.one<{ mode: string; carrier: string; tracking_number: string; tracking_url: string | null; departed_at: Date | null; eta: Date | null; updated_at: Date }>(
+        `SELECT mode, carrier, tracking_number, tracking_url, departed_at, eta, updated_at FROM order_shipments WHERE order_id = $1`, [o.id]),
+      this.sql.many<{ id: string; kind: string; file_name: string; size_bytes: number; uploaded_by: string | null; created_at: Date }>(
+        `SELECT id, kind, file_name, size_bytes, uploaded_by, created_at FROM order_documents WHERE order_id = $1 ORDER BY created_at`, [o.id]),
+      this.sql.many<{ kind: string; body: Record<string, unknown>; actor_role: string; created_at: Date }>(
+        `SELECT kind, body, actor_role, created_at FROM order_updates WHERE order_id = $1 ORDER BY id`, [o.id]),
+      role === "seller" || role === "admin" ? this.sql.one<{ full_name: string | null; residence: string | null; since: Date; status: string | null; company: string | null; company_country: string | null; completed: number }>(
+        `SELECT u.full_name, coalesce(u.residence_country, u.country_iso2) AS residence, u.created_at AS since, bv.status, bv.company_name AS company, bv.company_country,
+                (SELECT count(*)::int FROM orders x WHERE x.buyer_id = u.id AND x.status = 'completed') AS completed
+         FROM users u LEFT JOIN buyer_verifications bv ON bv.user_id = u.id WHERE u.id = $1`, [o.buyer_id]) : Promise.resolve(null),
+      role === "buyer" || role === "admin" ? this.sql.one<{ display_name: string; verified: boolean }>(`SELECT display_name, kyc_status = 'verified' AS verified FROM seller_profiles WHERE user_id = $1`, [o.seller_id]) : Promise.resolve(null),
+    ]);
+    return {
+      shipment: shipment ? { mode: shipment.mode, carrier: shipment.carrier, trackingNumber: shipment.tracking_number, trackingUrl: shipment.tracking_url,
+        departedAt: shipment.departed_at?.toISOString().slice(0, 10) ?? null, eta: shipment.eta?.toISOString().slice(0, 10) ?? null, updatedAt: shipment.updated_at.toISOString() } : null,
+      documents: docs.map((d) => ({ id: d.id, kind: d.kind, fileName: d.file_name, sizeBytes: d.size_bytes, uploadedBy: d.uploaded_by === o.seller_id ? "seller" : d.uploaded_by === o.buyer_id ? "buyer" : "admin", createdAt: d.created_at.toISOString() })),
+      updates: updates.map((u) => ({ kind: u.kind, body: u.body, actor: u.actor_role, at: u.created_at.toISOString() })),
+      buyer: buyer ? { name: buyer.full_name, country: buyer.residence, memberSince: buyer.since.toISOString().slice(0, 10), completedOrders: buyer.completed,
+        business: buyer.status === "verified" ? { company: buyer.company, country: buyer.company_country } : null } : null,
+      seller: seller ? { displayName: seller.display_name, verified: seller.verified } : null,
     };
   }
 
@@ -76,9 +109,11 @@ export class OrdersService {
       if (prev) return this.checkoutResult(user, prev.id);
     }
     const lines = await this.sql.many<{ listing_id: string; seller_id: string; currency: string; quantity: string; cart_qty: string; price_per_unit: string; offer_price: string | null; offer_qty: string | null;
-      offer_id: string | null; title: string; unit_code: string; category_id: string | null; type: "product" | "service"; status: string; min_order_qty: string; country_iso2: string; delivery_settings: DeliverySettings }>(
+      offer_id: string | null; title: string; unit_code: string; category_id: string | null; type: "product" | "service"; status: string; min_order_qty: string; country_iso2: string; delivery_settings: DeliverySettings;
+      incoterm: string | null; destination_country: string | null; destination_port: string | null; freight: string | null; export_min_qty: string | null }>(
       `SELECT ci.listing_id, l.seller_id, l.currency, l.quantity::text, ci.quantity::text AS cart_qty, l.price_per_unit::text, o.price_per_unit::text AS offer_price, o.quantity::text AS offer_qty,
-              ci.offer_id, l.title, l.unit_code, l.category_id, l.type, l.status, l.min_order_qty::text, l.country_iso2, sp.delivery_settings
+              ci.offer_id, l.title, l.unit_code, l.category_id, l.type, l.status, l.min_order_qty::text, l.country_iso2, sp.delivery_settings,
+              o.incoterm, o.destination_country, o.destination_port, o.freight::text, l.export_min_qty::text
        FROM cart_items ci JOIN listings l ON l.id = ci.listing_id JOIN seller_profiles sp ON sp.user_id = l.seller_id
        LEFT JOIN offers o ON o.id = ci.offer_id AND o.status = 'accepted' AND o.buyer_id = $1 AND o.expires_at > now()
        WHERE ci.user_id = $1`, [user.id]);
@@ -88,11 +123,13 @@ export class OrdersService {
       if (!["active", "low_stock"].includes(l.status)) throw AppError.conflict("listing_unavailable", `"${l.title}" is no longer available`);
       if (l.offer_id && !l.offer_price) throw AppError.conflict("offer_expired", `The accepted offer for "${l.title}" has expired`);
       const qty = new Decimal(l.offer_qty ?? l.cart_qty);
-      if (qty.lt(l.min_order_qty)) throw AppError.unprocessable("below_min_order", `"${l.title}" has a minimum order of ${l.min_order_qty} ${l.unit_code}`);
+      const min = l.incoterm ? l.export_min_qty ?? l.min_order_qty : l.min_order_qty;
+      if (qty.lt(min)) throw AppError.unprocessable("below_min_order", `"${l.title}" has a minimum order of ${min} ${l.unit_code}`);
       if (qty.gt(l.quantity)) throw AppError.conflict("insufficient_stock", `Only ${l.quantity} ${l.unit_code} of "${l.title}" left`);
     }
     const country = lines[0]!.country_iso2;
-    const cfg = await this.sql.one<{ config: { pod_max_total?: string; pod_enabled?: boolean } }>(`SELECT config FROM countries WHERE iso2 = $1`, [country]);
+    const cfg = await this.sql.one<{ config: { pod_max_total?: string; pod_enabled?: boolean; buyer_check_total?: string } }>(`SELECT config FROM countries WHERE iso2 = $1`, [country]);
+    const buyerCheck = await this.sql.one<{ status: string }>(`SELECT status FROM buyer_verifications WHERE user_id = $1`, [user.id]);
     const rules = (await this.sql.many<{ category_id: string | null; listing_type: "product" | "service" | null; rate_pct: string; min_fee: string; max_fee: string | null }>(
       `SELECT category_id, listing_type, rate_pct::text, min_fee::text, max_fee::text FROM commission_rules WHERE country_iso2 = $1 AND active`, [country]))
       .map<CommissionRule>((r) => ({ categoryId: r.category_id, listingType: r.listing_type, ratePct: r.rate_pct, minFee: r.min_fee, maxFee: r.max_fee }));
@@ -106,14 +143,34 @@ export class OrdersService {
 
     const checkoutId = await this.sql.tx(async (c) => {
       const plan = groups.map((g) => {
-        const choice = d.delivery.find((x) => x.sellerId === g.sellerId)?.option ?? "pickup";
-        const settings = lines.find((l) => l.seller_id === g.sellerId)!.delivery_settings;
-        const fee = deliveryFee(settings, choice, g.subtotal);
-        if (!fee.ok) throw AppError.unprocessable("delivery_unavailable", `This seller doesn't offer ${choice} delivery`);
+        const sellerLines = lines.filter((l) => l.seller_id === g.sellerId);
+        let trade: ReturnType<typeof tradeOf>;
+        try {
+          trade = tradeOf(sellerLines.map((l) => ({ offerIncoterm: l.offer_price ? l.incoterm : null, offerDestination: l.destination_country, offerDestinationPort: l.destination_port, offerFreight: l.freight })));
+        } catch (e) {
+          if (e instanceof TradeError) throw AppError.unprocessable(e.code, e.message);
+          throw e;
+        }
         const commission = g.lines.reduce((s, l) => s.plus(commissionFor(l.lineTotal, rules, l.categoryId, l.type)), new Decimal(0)).toFixed(2);
+        if (trade.type === "export") {
+          // Freight agreed in the quote is the delivery fee; the buyer's agent or the seller moves the goods per the terms.
+          const total = new Decimal(g.subtotal).plus(trade.freight).toFixed(2);
+          return { g, choice: "export" as const, fee: trade.freight, commission, total, trade };
+        }
+        const choice = d.delivery.find((x) => x.sellerId === g.sellerId)?.option ?? "pickup";
+        const fee = deliveryFee(sellerLines[0]!.delivery_settings, choice, g.subtotal);
+        if (!fee.ok) throw AppError.unprocessable("delivery_unavailable", `This seller doesn't offer ${choice} delivery`);
         const total = new Decimal(g.subtotal).plus(fee.fee).toFixed(2);
-        return { g, choice, fee: fee.fee, commission, total };
+        return { g, choice, fee: fee.fee, commission, total, trade };
       });
+      if (d.paymentMethod === "pay_on_delivery" && plan.some((p) => p.trade.type === "export")) {
+        throw AppError.unprocessable("pod_unavailable", "Pay on delivery isn't available for export orders. Pay by card or mobile money into escrow.");
+      }
+      // Large orders need a business buyer an admin has checked, so sellers can trust who they're shipping to.
+      const threshold = cfg?.config.buyer_check_total ?? DEFAULT_BUYER_CHECK_TOTAL;
+      if (buyerCheck?.status !== "verified" && plan.some((p) => needsBuyerCheck(p.total, threshold))) {
+        throw AppError.forbidden("buyer_verification_required", `Orders of ${threshold} ${groups[0]!.currency} or more need a verified business account. Add your company details in Settings.`);
+      }
       if (d.paymentMethod === "pay_on_delivery") {
         if (cfg?.config.pod_enabled === false) throw AppError.unprocessable("pod_unavailable", "Pay on delivery isn't available in this country");
         const max = cfg?.config.pod_max_total ?? "2000";
@@ -125,10 +182,12 @@ export class OrdersService {
       for (const p of plan) {
         const deadline = new Date(now.getTime() + (d.paymentMethod === "pay_on_delivery" ? mcfg.acceptTimeoutHours * 3_600_000 : mcfg.paymentTimeoutMin * 60_000));
         const o = await c.query<{ id: string }>(
-          `INSERT INTO orders (checkout_id, buyer_id, seller_id, country_iso2, category_id, currency, subtotal, delivery_fee, commission, total, payment_method, delivery_option, delivery_address, state_deadline_at)
-           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
+          `INSERT INTO orders (checkout_id, buyer_id, seller_id, country_iso2, category_id, currency, subtotal, delivery_fee, commission, total, payment_method, delivery_option, delivery_address, state_deadline_at,
+             trade_type, incoterm, destination_country, destination_port)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING id`,
           [ch.rows[0]!.id, user.id, p.g.sellerId, country, p.g.lines[0]!.categoryId, p.g.currency, p.g.subtotal, p.fee, p.commission, p.total, d.paymentMethod, p.choice,
-            p.choice === "pickup" ? null : JSON.stringify(d.address ?? null), deadline]);
+            p.choice === "pickup" ? null : JSON.stringify(d.address ?? null), deadline,
+            p.trade.type, p.trade.type === "export" ? p.trade.incoterm : null, p.trade.type === "export" ? p.trade.destination : null, p.trade.type === "export" ? p.trade.port : null]);
         for (const l of p.g.lines) {
           await c.query(`INSERT INTO order_items (order_id, listing_id, offer_id, title, quantity, unit_code, price_per_unit, line_total) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
             [o.rows[0]!.id, l.listingId, l.offerId, l.title, l.quantity, l.unit, l.pricePerUnit, l.lineTotal]);
@@ -190,6 +249,13 @@ export class OrdersService {
       let t;
       try { t = transition({ status: o.status, paymentMethod: o.payment_method }, action, actor.role, new Date(), cfg); }
       catch (e) { if (e instanceof TransitionError) throw AppError.conflict(e.code, e.message); throw e; }
+      if (o.trade_type === "export" && action === "ship") {
+        // Overseas buyers track the goods themselves, so an export can't be marked shipped without carrier and tracking number.
+        const sh = (await c.query<{ eta: Date | null }>(`SELECT eta FROM order_shipments WHERE order_id = $1`, [o.id])).rows[0];
+        if (!sh) throw AppError.unprocessable("shipment_required", "Add the carrier and tracking number before marking this export as shipped");
+        // Sea freight takes weeks: wait until a week after the expected arrival before the order is escalated.
+        if (sh.eta && t.deadline) t = { ...t, deadline: new Date(Math.max(t.deadline.getTime(), sh.eta.getTime() + 7 * 86_400_000)) };
+      }
 
       const ts: Record<string, string> = { paid_in_escrow: "paid_at", accepted: "accepted_at", in_transit: "shipped_at", delivered: "delivered_at", completed: "completed_at", cancelled: "cancelled_at", refunded: "cancelled_at" };
       await c.query(`UPDATE orders SET status = $2, state_deadline_at = $3, version = version + 1${ts[t.to] ? `, ${ts[t.to]} = now()` : ""} WHERE id = $1`, [o.id, t.to, t.deadline]);

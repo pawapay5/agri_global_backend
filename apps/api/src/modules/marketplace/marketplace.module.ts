@@ -3,7 +3,7 @@ import { FileFieldsInterceptor, FileInterceptor } from "@nestjs/platform-express
 import { ApiBearerAuth, ApiConsumes, ApiOperation, ApiProperty, ApiPropertyOptional, ApiTags } from "@nestjs/swagger";
 import { Transform, Type } from "class-transformer";
 import {
-  ArrayMinSize, IsArray, IsDateString, IsIn, IsInt, IsLatitude, IsLongitude, IsNumber, IsObject, IsOptional, IsString, IsUUID, Length, Matches, Max, MaxLength, Min, ValidateNested,
+  ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsDateString, IsIn, IsInt, IsLatitude, IsLongitude, IsNumber, IsObject, IsOptional, IsString, IsUUID, Length, Matches, Max, MaxLength, Min, ValidateIf, ValidateNested,
 } from "class-validator";
 import { AuthUser, CurrentUser, OptionalUser, Public } from "../../common/auth/auth.common";
 import { Req } from "@nestjs/common";
@@ -16,6 +16,8 @@ import { RawRequest, verifyWebhook } from "../../common/http/webhooks";
 import { PagedQuery, upperIso } from "../geo/geo.dto";
 import { GeoPointDto } from "../users/users.dto";
 import { MarketplaceService } from "./marketplace.service";
+import { EXPORT_DOCS, INCOTERMS } from "./trade.logic";
+import { BuyerReviewController, TradeController, TradeService } from "./trade.service";
 import { OrdersService } from "./orders.service";
 
 const DEC = /^\d{1,12}(\.\d{1,4})?$/;
@@ -32,6 +34,12 @@ class SellerDto {
 class KycDto {
   @IsIn(["national_id", "passport", "voter_id", "drivers_licence"]) idType: string;
   @IsString() @MaxLength(40) idNumber: string;
+}
+class ExportTermsDto {
+  @IsArray() @ArrayMaxSize(5) @IsIn(INCOTERMS, { each: true }) terms: string[];
+  @IsOptional() @IsString() @MaxLength(80) port?: string | null;
+  @IsOptional() @IsArray() @ArrayMaxSize(5) @IsIn(EXPORT_DOCS, { each: true }) documents?: string[];
+  @IsOptional() @Matches(DEC) minQuantity?: string | null;
 }
 class ListingCreateDto {
   @IsIn(["product", "service"]) type: "product" | "service";
@@ -50,6 +58,7 @@ class ListingCreateDto {
   @IsOptional() @IsDateString() harvestDate?: string;
   @IsOptional() @IsUUID() regionId?: string;
   @IsOptional() @ValidateNested() @Type(() => GeoPointDto) location?: GeoPointDto;
+  @IsOptional() @ValidateNested() @Type(() => ExportTermsDto) export?: ExportTermsDto;
 }
 class ListingUpdateDto {
   @IsOptional() @IsString() @Length(3, 120) title?: string;
@@ -61,6 +70,8 @@ class ListingUpdateDto {
   @IsOptional() @IsIn(["A", "B", "C", "ungraded"]) qualityGrade?: string;
   @IsOptional() @IsDateString() harvestDate?: string;
   @IsOptional() @IsIn(["draft", "active", "removed"]) status?: string;
+  /** null turns export off. */
+  @IsOptional() @ValidateIf((_, v) => v !== null) @ValidateNested() @Type(() => ExportTermsDto) export?: ExportTermsDto | null;
 }
 class SearchQuery extends PagedQuery {
   @Transform(upperIso) @Matches(/^[A-Z]{2}$/) country: string;
@@ -75,13 +86,26 @@ class SearchQuery extends PagedQuery {
   @IsOptional() @IsIn(["recent", "lowest", "highest", "nearest"]) sort: string = "recent";
   @IsOptional() @Type(() => Number) @IsLatitude() lat?: number;
   @IsOptional() @Type(() => Number) @IsLongitude() lng?: number;
+  /** Only listings offered for export (for overseas buyers). */
+  @IsOptional() @Transform(({ value }) => value === true || value === "true" || value === "1") @IsBoolean() export_only?: boolean;
 }
 class MineQuery extends PagedQuery { @IsOptional() @IsIn(LISTING_STATUSES) status?: string }
-class OfferDto { @Matches(DEC) quantity: string; @Matches(DEC) pricePerUnit: string }
+class OfferDto {
+  @Matches(DEC) quantity: string; @Matches(DEC) pricePerUnit: string;
+  /** Set for an export quote request. */
+  @IsOptional() @IsIn(INCOTERMS) incoterm?: string;
+  @IsOptional() @Transform(upperIso) @Matches(/^[A-Z]{2}$/) destinationCountry?: string;
+  @IsOptional() @IsString() @MaxLength(80) destinationPort?: string;
+  @IsOptional() @IsString() @MaxLength(1000) note?: string;
+}
 class OfferRespondDto {
   @IsIn(["accept", "reject", "counter", "withdraw"]) action: "accept" | "reject" | "counter" | "withdraw";
   @IsOptional() @Matches(DEC) pricePerUnit?: string;
   @IsOptional() @Matches(DEC) quantity?: string;
+  /** Seller only: freight to the buyer's port or address (CIF/DAP), in the listing currency. */
+  @IsOptional() @Matches(DEC) freight?: string;
+  @IsOptional() @IsInt() @Min(0) @Max(365) leadTimeDays?: number;
+  @IsOptional() @IsString() @MaxLength(1000) note?: string;
 }
 class OffersQuery {
   @IsOptional() @IsIn(["buyer", "seller"]) role: "buyer" | "seller" = "buyer";
@@ -216,5 +240,5 @@ export class KycWebhookController {
   }
 }
 
-@Module({ controllers: [MarketplaceController, KycWebhookController], providers: [MarketplaceService, OrdersService, FieldCipher], exports: [MarketplaceService, OrdersService] })
+@Module({ controllers: [MarketplaceController, KycWebhookController, TradeController, BuyerReviewController], providers: [MarketplaceService, OrdersService, TradeService, FieldCipher], exports: [MarketplaceService, OrdersService] })
 export class MarketplaceModule {}
