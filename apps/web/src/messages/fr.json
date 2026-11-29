@@ -193,7 +193,9 @@
       "verification_pending": "Vos informations sont déjà en cours de vérification.",
       "already_verified": "Votre entreprise est déjà vérifiée.",
       "registration_doc_required": "Ajoutez le certificat d'immatriculation de l'entreprise.",
-      "file_type": "Utilisez un fichier PDF, JPEG, PNG ou WebP."
+      "file_type": "Utilisez un fichier PDF, JPEG, PNG ou WebP.",
+      "upstream_timeout": "Cela prend plus de temps que prévu. Réessayez dans un instant.",
+      "csv_empty": "Le fichier ne contient aucune ligne."
     },
     "passwordUpdated": "Mot de passe mis à jour. Vous pouvez maintenant vous connecter.",
     "codeResent": "Nous vous avons envoyé un nouveau code.",
@@ -1898,7 +1900,13 @@
     "importLicence": "Licence d'importation",
     "website": "Site web",
     "registrationDoc": "Certificat d'immatriculation",
-    "licenceDoc": "Licence d'importation"
+    "licenceDoc": "Licence d'importation",
+    "importQueued": "En file d'attente. Démarrage imminent…",
+    "checkingRows": "Vérification des lignes : {done} sur {total}",
+    "importingRows": "Importation des lignes : {done} sur {total}",
+    "importProgress": "Progression de l'import",
+    "importKeepsGoing": "Vous pouvez quitter cette page ; l'import continue.",
+    "importFailed": "L'import s'est arrêté : {reason}"
   },
   "home": {
     "carousel": "L’agriculture en images",

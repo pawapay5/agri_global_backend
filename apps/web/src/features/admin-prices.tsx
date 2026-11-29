@@ -11,7 +11,7 @@ import { useFeedback, useProblemMessage } from "@/components/feedback/feedback";
 import { Badge, Button, Card, CardTitle, FieldError, Input, Label, Skeleton } from "@/components/ui/primitives";
 import { Link } from "@/i18n/navigation";
 import type { S } from "@/lib/api/browser";
-import { field, useAdminStats, useAuditLog, useCountries, useImportPrices, useModels, useReviewPrice, useReviewQueue, type Row } from "@/lib/api/admin";
+import { field, useAdminStats, useAuditLog, useCountries, useImportBatch, useImportPrices, useModels, useReviewPrice, useReviewQueue, type Row } from "@/lib/api/admin";
 import { money, number, relativeTime, shortDate, unitLabel } from "@/lib/format";
 import { cn, pick } from "@/lib/utils";
 
@@ -261,10 +261,15 @@ export function PriceImport() {
   const [country, setCountry] = useState("");
   const [sourceId, setSourceId] = useState("");
   const [file, setFile] = useState<File | null>(null);
-  const [checked, setChecked] = useState<{ key: string; report: S["ImportReport"] } | null>(null);
-  const [result, setResult] = useState<S["ImportReport"] | null>(null);
+  // The import runs in the background; this is the one being watched (and which file + settings it was for).
+  const [job, setJob] = useState<{ key: string; dryRun: boolean; batchId: string } | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const batch = useImportBatch(job?.batchId ?? null);
   const key = file ? `${file.name}:${file.size}:${file.lastModified}:${country}:${sourceId}` : "";
+  const b = batch.data;
+  const running = Boolean(job && (!b || b.status === "queued" || b.status === "processing"));
+  const done = b?.status === "done" ? b : null;
+  const checked = job?.dryRun && done ? { key: job.key, report: done } : null;
   const canImport = Boolean(checked && checked.key === key && checked.report.accepted + checked.report.flagged > 0);
 
   const run = async (dryRun: boolean) => {
@@ -273,11 +278,11 @@ export function PriceImport() {
     setErr(null);
     if (!dryRun && !(await fb.confirm({ title: t("importTitle", { n: checked?.report.totalRows ?? 0 }), description: t("importBody"), confirmLabel: t("runImport"), destructive: true }))) return;
     imp.mutate({ file, country, sourceId: sourceId.trim() || undefined, dryRun }, {
-      onSuccess: (r) => { if (dryRun) { setChecked({ key, report: r }); setResult(null); } else { setResult(r); setChecked(null); fb.success(t("reportReal")); } },
+      onSuccess: (r) => setJob({ key, dryRun, batchId: r.batchId }),
       onError: (x) => fb.error(problem(x as never)),
     });
   };
-  const report = result ?? checked?.report;
+  const report = done;
 
   return (
     <div className="max-w-4xl space-y-5">
@@ -293,11 +298,13 @@ export function PriceImport() {
         </div>
         <FieldError>{err}</FieldError>
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" onClick={() => void run(true)} disabled={imp.isPending}>{t("dryRun")}</Button>
-          <Button onClick={() => void run(false)} disabled={imp.isPending || !canImport}><FileUp aria-hidden className="size-4" />{t("runImport")}</Button>
+          <Button variant="outline" onClick={() => void run(true)} disabled={imp.isPending || running}>{t("dryRun")}</Button>
+          <Button onClick={() => void run(false)} disabled={imp.isPending || running || !canImport}><FileUp aria-hidden className="size-4" />{t("runImport")}</Button>
           {!canImport ? <span className="text-xs text-muted-fg">{t("dryRunFirst")}</span> : null}
         </div>
       </Card>
+      {running ? <ImportProgress report={b} dryRun={job!.dryRun} /> : null}
+      {b?.status === "failed" ? <p role="alert" className="rounded-xl border border-down/40 bg-down/10 p-3 text-sm">{t("importFailed", { reason: b.failure ?? "" })}</p> : null}
       {report ? (
         <Card className="space-y-3" aria-live="polite">
           <CardTitle>{report.dryRun ? t("report") : t("reportReal")}</CardTitle>
@@ -317,5 +324,22 @@ export function PriceImport() {
         </Card>
       ) : null}
     </div>
+  );
+}
+
+/** Live progress of a background import. Leaving the page doesn't stop it. */
+function ImportProgress({ report, dryRun }: { report?: S["ImportReport"]; dryRun: boolean }) {
+  const t = useTranslations("adm");
+  const locale = useLocale();
+  const total = report?.totalRows ?? 0, done = report?.processedRows ?? 0;
+  const pct = total ? Math.min(100, Math.round((done / total) * 100)) : 0;
+  return (
+    <Card className="space-y-2" role="status">
+      <p className="text-sm font-medium">{!report || report.status === "queued" ? t("importQueued") : t(dryRun ? "checkingRows" : "importingRows", { done: number(done, locale), total: number(total, locale) })}</p>
+      <div className="h-2.5 rounded-full bg-muted" role="progressbar" aria-label={t("importProgress")} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+        <div className="h-full rounded-full bg-brand transition-[width] duration-500" style={{ width: `${pct}%` }} />
+      </div>
+      <p className="text-xs text-muted-fg">{t("importKeepsGoing")}</p>
+    </Card>
   );
 }

@@ -217,7 +217,9 @@
       "verification_pending": "Your business details are already being checked.",
       "already_verified": "Your business is already verified.",
       "registration_doc_required": "Add your company registration certificate.",
-      "file_type": "Use a PDF, JPEG, PNG or WebP file."
+      "file_type": "Use a PDF, JPEG, PNG or WebP file.",
+      "upstream_timeout": "That's taking longer than expected. Please try again in a moment.",
+      "csv_empty": "The file has no rows."
     },
     "passwordUpdated": "Password updated. You can now sign in.",
     "codeResent": "We've sent you a new code.",
@@ -2065,7 +2067,13 @@
     "importLicence": "Import licence",
     "website": "Website",
     "registrationDoc": "Registration certificate",
-    "licenceDoc": "Import licence"
+    "licenceDoc": "Import licence",
+    "importQueued": "Queued. Starting shortly…",
+    "checkingRows": "Checking rows: {done} of {total}",
+    "importingRows": "Importing rows: {done} of {total}",
+    "importProgress": "Import progress",
+    "importKeepsGoing": "You can leave this page; the import keeps going and the result stays here when you come back to it.",
+    "importFailed": "The import stopped: {reason}"
   },
   "home": {
     "carousel": "Farming in pictures",

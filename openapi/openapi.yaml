@@ -690,7 +690,7 @@ paths:
     post:
       tags: [admin-prices]
       operationId: admin_prices_import
-      summary: Bulk CSV import (admin, org_admin, enumerator). Rows go through the same validation pipeline.
+      summary: "Bulk CSV import (admin, org_admin, enumerator). The file is checked and queued straight away; rows are processed in the background through the same validation pipeline. Poll GET /v1/admin/prices/imports/{id} for progress."
       requestBody:
         required: true
         content:
@@ -704,8 +704,18 @@ paths:
                 source_id: { type: string, format: uuid }
                 dry_run: { type: boolean, default: false }
       responses:
-        "202": { description: Import report, content: { application/json: { schema: { $ref: "#/components/schemas/ImportReport" } } } }
+        "202": { description: "Queued (status: queued)", content: { application/json: { schema: { $ref: "#/components/schemas/ImportReport" } } } }
         "403": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /v1/admin/prices/imports/{id}:
+    get:
+      tags: [admin-prices]
+      operationId: admin_prices_import_get
+      summary: Progress and result of an import, for the uploader and admins.
+      parameters: [{ $ref: "#/components/parameters/IdPath" }]
+      responses:
+        "200": { description: Import, content: { application/json: { schema: { $ref: "#/components/schemas/ImportReport" } } } }
+        "404": { $ref: "#/components/responses/Problem" }
   /v1/admin/prices/review-queue:
     get:
       tags: [admin-prices]
@@ -2859,11 +2869,16 @@ components:
         flags: { type: array, items: { type: string } }
     ImportReport:
       type: object
-      required: [batchId, totalRows, accepted, flagged, rejected, dryRun]
+      required: [batchId, status, totalRows, processedRows, accepted, flagged, rejected, dryRun]
       properties:
         batchId: { type: string, format: uuid }
+        status: { type: string, enum: [queued, processing, done, failed], examples: [done] }
         dryRun: { type: boolean }
-        totalRows: { type: integer }
+        totalRows: { type: integer, examples: [35651] }
+        processedRows: { type: integer, examples: [35651] }
+        failure: { type: ["null", string], description: Why the import stopped (status failed) }
+        createdAt: { type: string, format: date-time }
+        finishedAt: { type: ["null", string], format: date-time }
         accepted: { type: integer }
         flagged: { type: integer }
         rejected: { type: integer }

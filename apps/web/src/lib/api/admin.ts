@@ -191,3 +191,11 @@ export function useBuyerDecision() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ["admin", "buyers"] }),
   });
 }
+
+/** A queued CSV import: polled every 1.5 s until it's done or failed. */
+export const useImportBatch = (id: string | null) =>
+  useQuery({
+    queryKey: ["admin", "import", id] as const, enabled: Boolean(id),
+    queryFn: () => unwrap(api.GET("/v1/admin/prices/imports/{id}", { params: { path: { id: id! } } })),
+    refetchInterval: (q) => (q.state.data && (q.state.data.status === "done" || q.state.data.status === "failed") ? false : 1500),
+  });
