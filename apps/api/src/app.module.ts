@@ -21,6 +21,7 @@ import { GeoModule } from "./modules/geo/geo.module";
 import { HealthModule } from "./modules/health/health.controller";
 import { InsightsModule } from "./modules/insights/insights.module";
 import { AssistantModule } from "./modules/assistant/assistant.module";
+import { FxModule } from "./modules/fx/fx.module";
 import { NotificationsModule } from "./modules/notifications/notifications.module";
 import { PricesModule } from "./modules/prices/prices.module";
 import { UsersModule } from "./modules/users/users.module";
@@ -56,7 +57,7 @@ class ConfigModule {}
     MediaModule, LedgerModule, BillingModule,
     HealthModule, AuthModule, UsersModule, GeoModule, CatalogueModule, PricesModule, ForecastsModule, InsightsModule, AlertsModule, NotificationsModule,
     ReportsModule, ContentModule, AdminModule, PublicDataModule, SmsModule, MessagingModule, MarketplaceModule, PaymentsModule, CommunityModule,
-    KnowledgeModule, SellerAnalyticsModule, AssistantModule,
+    KnowledgeModule, SellerAnalyticsModule, AssistantModule, FxModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: ProblemFilter },

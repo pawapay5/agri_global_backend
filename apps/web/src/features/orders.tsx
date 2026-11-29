@@ -1,4 +1,5 @@
 "use client";
+import { IndicativeAmount } from "./buyer-currency";
 import { OrderTrade } from "./trade";
 import { AlertTriangle, Clock, CreditCard, FileUp, Loader2, MessageSquare, Package, Smartphone } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
@@ -179,6 +180,7 @@ function PayPanel({ order }: { order: S["Order"] }) {
   return (
     <Card className="space-y-3">
       <CardTitle className="text-base">{t("pay")}</CardTitle>
+      {order.currency && order.total ? <IndicativeAmount amount={Number(order.total)} currency={order.currency} /> : null}
       {prompt ? <p role="status" className="flex items-start gap-2 rounded-xl bg-info p-3 text-sm"><Loader2 aria-hidden className="mt-0.5 size-4 shrink-0 animate-spin" />{prompt}</p> : (
         <form onSubmit={submit} noValidate className="space-y-3">
           <fieldset className="flex gap-4">

@@ -972,6 +972,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/fx/rates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Indicative daily exchange rates from one currency to every supported currency (cross-calculated through USD). For showing amounts only; charges are made in the order currency. */
+        get: operations["fx_rates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/insights/seasonal": {
         parameters: {
             query?: never;
@@ -7472,6 +7489,45 @@ export interface operations {
             };
             429: components["responses"]["Problem"];
             503: components["responses"]["Problem"];
+        };
+    };
+    fx_rates: {
+        parameters: {
+            query: {
+                base: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Rates */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example GHS */
+                        base: string;
+                        /** @example open.er-api.com (daily) */
+                        source: string;
+                        rates: {
+                            /** @example EUR */
+                            currency: string;
+                            /**
+                             * @description Units of currency per 1 base
+                             * @example 0.0727
+                             */
+                            rate: string;
+                            /** Format: date */
+                            asOf: string;
+                        }[];
+                    };
+                };
+            };
+            404: components["responses"]["Problem"];
         };
     };
     insights_seasonal: {

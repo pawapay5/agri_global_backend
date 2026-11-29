@@ -2108,5 +2108,11 @@
     "businessVerified": "{company} est un acheteur professionnel vérifié.",
     "businessRejected": "Votre dernière demande n'a pas été approuvée",
     "exportOnly": "Proposé à l'export"
+  },
+  "fx": {
+    "showIn": "Afficher le total en",
+    "orderCurrencyOnly": "{currency} uniquement",
+    "note": "Indicatif : 1 {from} ≈ {rate} {to} au {date}. Vous serez débité de {charge} ; votre émetteur de carte convertit à son propre taux et peut ajouter des frais.",
+    "stale": "Ce taux n'est peut-être plus à jour."
   }
 }

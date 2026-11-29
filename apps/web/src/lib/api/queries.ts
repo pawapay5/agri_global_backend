@@ -347,3 +347,7 @@ export function useCancelSubscription() {
 export const useFarmingProfile = (enabled = true) =>
   useQuery({ queryKey: ["me", "farming-profile"] as const, queryFn: () => unwrap(api.GET("/v1/me/farming-profile")), staleTime: 300_000, enabled,
     retry: (n, e) => !(e && typeof e === "object" && "status" in e && (e as { status: number }).status === 404) && n < 2 });
+
+/** Indicative daily exchange rates from `base` (for showing amounts in the buyer's currency; charges stay in `base`). */
+export const useFxRates = (base: string) =>
+  useQuery({ queryKey: ["fx", base] as const, queryFn: () => unwrap(api.GET("/v1/fx/rates", { params: { query: { base } } })), enabled: /^[A-Z]{3}$/.test(base), staleTime: 3_600_000, retry: 1 });

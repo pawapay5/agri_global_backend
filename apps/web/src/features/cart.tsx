@@ -1,4 +1,5 @@
 "use client";
+import { IndicativeAmount } from "./buyer-currency";
 import { OfferExport } from "./trade";
 import { AlertTriangle, ShoppingCart, Trash2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
@@ -128,6 +129,7 @@ export function CartPage() {
           <dl className="space-y-1 border-t border-border pt-3 text-sm">
             <div className="flex justify-between text-base font-semibold"><dt>{t("total")}</dt><dd className="tabular">{money(total, currency, locale)}</dd></div>
           </dl>
+          {currency ? <IndicativeAmount amount={total} currency={currency} /> : null}
           <Button className="w-full" onClick={place} disabled={checkout.isPending || problems.size > 0}>{t("placeOrder")}</Button>
         </Card>
       </div>
