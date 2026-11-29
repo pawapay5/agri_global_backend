@@ -1,5 +1,5 @@
 "use client";
-import { CreditCard, Inbox, LayoutDashboard, LogOut, Menu, ShieldCheck } from "lucide-react";
+import { Building2, CreditCard, Inbox, LayoutDashboard, LogOut, Menu, ShieldCheck } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { Suspense, type ReactNode } from "react";
 import { Logo } from "@/components/brand/logo";
@@ -11,7 +11,6 @@ import { cn } from "@/lib/utils";
 import { isStaff, NAV, navFor, needsShopCheck, sellerStatus, type NavContext } from "./app-nav";
 import { ThemeToggle } from "./theme-toggle";
 
-/** The signed-in person's menu context: role, organisation, and (only when the role doesn't decide) a shop. */
 function useNavContext(): NavContext {
   const me = useMe();
   const role = me.data?.role;
@@ -36,10 +35,7 @@ function InboxLink({ compact = false }: { compact?: boolean }) {
   );
 }
 
-/**
- * Phone "More" menu: the sections that don't fit the five-item bottom bar, plus account links. A native
- * <details>, so it works before hydration and closes on navigation (the shell re-renders on route change).
- */
+
 function MoreMenu({ onSignOut }: { onSignOut: () => void }) {
   const t = useTranslations("nav");
   const ctx = useNavContext();
@@ -54,6 +50,7 @@ function MoreMenu({ onSignOut }: { onSignOut: () => void }) {
         <hr className="my-1 border-border" />
         <Link href="/app/billing" className={item}><CreditCard aria-hidden className="size-4" />{t("billing")}</Link>
         <Link href="/app/settings/security" className={item}><ShieldCheck aria-hidden className="size-4" />{t("security")}</Link>
+        <Link href="/app/settings/business" className={item}><Building2 aria-hidden className="size-4" />{t("business")}</Link>
         <button type="button" onClick={onSignOut} className={cn(item, "w-full text-down")}><LogOut aria-hidden className="size-4" />{t("signOut")}</button>
       </div>
     </details>
@@ -94,7 +91,6 @@ function Links({ variant, path }: { variant: Variant; path: string | null }) {
   );
 }
 
-/** Reads the pathname, so it streams in; the fallback renders the same links without the active state. */
 function ActiveLinks({ variant }: { variant: Variant }) {
   return <Links variant={variant} path={usePathname()} />;
 }
@@ -103,7 +99,6 @@ function NavLinks({ variant }: { variant: Variant }) {
   return <Suspense fallback={<Links variant={variant} path={null} />}><ActiveLinks variant={variant} /></Suspense>;
 }
 
-/** Left sidebar on desktop, bottom tab bar on mobile (mirrors the app's tabs). */
 export function AppShell({ children }: { children: ReactNode }) {
   const t = useTranslations("nav");
   const locale = useLocale();
@@ -130,6 +125,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <InboxLink />
             <Link href="/app/billing" className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-muted"><CreditCard aria-hidden className="size-4" />{t("billing")}</Link>
             <Link href="/app/settings/security" className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-muted"><ShieldCheck aria-hidden className="size-4" />{t("security")}</Link>
+            <Link href="/app/settings/business" className="flex items-center gap-2 rounded-lg px-2 py-1.5 hover:bg-muted"><Building2 aria-hidden className="size-4" />{t("business")}</Link>
             <button onClick={signOut} className="flex items-center gap-2 rounded-lg px-2 py-1.5 text-start text-down hover:bg-down/10"><LogOut aria-hidden className="size-4" />{t("signOut")}</button>
           </div>
         </div>

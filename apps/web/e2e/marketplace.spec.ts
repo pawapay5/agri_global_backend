@@ -120,3 +120,70 @@ test("buyers apply to sell: the application shows instead of the seller centre, 
   await expect(page.getByRole("link", { name: "Become a seller" }).last()).toBeVisible();
   expect(await axe(page)).toEqual([]);
 });
+
+const ME = "00000000-0000-4000-8000-000000000001";
+const OTHER = "11111111-1111-4111-8111-111111111111";
+const json = (body: unknown, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
+
+test("overseas buyer: sees export terms and the seller's track record, and requests a CIF quote", async ({ page }) => {
+  await signIn(page);
+  await page.route(`**/api/v1/marketplace/listings/${ID}`, (r) => r.fulfill(json({
+    id: ID, sellerId: OTHER, seller: { displayName: "Kofi Farms", verified: true }, type: "product", title: "Shea nuts, grade A", pricePerUnit: "9.50", currency: "GHS", unit: "kg",
+    quantity: "20000", minOrderQty: "10", status: "active", photos: [], favourite: false, createdAt: "2026-11-01T00:00:00Z",
+    export: { terms: ["FOB", "CIF"], port: "Tema", documents: ["phytosanitary", "certificate_of_origin"], minQuantity: "1000" },
+  })));
+  await page.route(`**/api/v1/marketplace/sellers/${OTHER}`, (r) => r.fulfill(json({ userId: OTHER, displayName: "Kofi Farms", verified: true, ratingCount: 0,
+    trust: { completedOrders: 18, exportOrdersCompleted: 4, disputeRatePct: 5, memberSince: "2025-03-01" } })));
+  let body: Record<string, unknown> | null = null;
+  await page.route(`**/api/v1/marketplace/listings/${ID}/offers`, async (r) => { body = r.request().postDataJSON(); await r.fulfill(json({ id: OTHER, status: "open" }, 201)); });
+  await page.goto(`/en/app/marketplace/${ID}`);
+  await expect(page.getByRole("heading", { name: "Export" })).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("4 completed exports")).toBeVisible();
+  await expect(page.getByText("Disputes: 5% of orders")).toBeVisible();
+  await page.getByLabel("Trade terms", { exact: true }).selectOption("CIF");
+  await page.getByRole("button", { name: "Send quote request" }).click();
+  await expect(page.getByText("Choose the destination so the seller can quote freight.")).toBeVisible();
+  expect(body).toBeNull();
+  await page.locator("#q-destinationCountry").selectOption("NL");
+  await page.getByLabel("Destination port or city (optional)").fill("Rotterdam");
+  await page.getByLabel("Export quantity (kg)").fill("5000");
+  await page.getByRole("button", { name: "Send quote request" }).click();
+  await expect.poll(() => body).toMatchObject({ incoterm: "CIF", destinationCountry: "NL", destinationPort: "Rotterdam", quantity: "5000" });
+  expect(await axe(page)).toEqual([]);
+});
+
+test("export order: the seller adds tracking and sees who the buyer is; the buyer will see it", async ({ page }) => {
+  await signIn(page);
+  const order = { id: ID, checkoutId: ID, buyerId: OTHER, sellerId: ME, status: "accepted", currency: "GHS", subtotal: "47500.00", deliveryFee: "6200.00", total: "53700.00",
+    paymentMethod: "card", deliveryOption: "export", allowedActions: ["ship", "cancel"], items: [], events: [], disputeId: null, createdAt: "2026-11-20T10:00:00Z",
+    trade: { type: "export", incoterm: "CIF", destinationCountry: "NL", destinationPort: "Rotterdam" }, shipment: null, documents: [], updates: [],
+    buyer: { name: "Pieter de Vries", country: "NL", memberSince: "2026-06-01", completedOrders: 2, business: { company: "Rotterdam Foods BV", country: "NL" } }, seller: null };
+  await page.route(`**/api/v1/marketplace/orders/${ID}`, (r) => r.fulfill(json(order)));
+  let shipment: Record<string, unknown> | null = null;
+  await page.route(`**/api/v1/marketplace/orders/${ID}/shipment`, async (r) => { shipment = r.request().postDataJSON(); await r.fulfill({ status: 204 }); });
+  await page.goto(`/en/app/marketplace/orders/${ID}`);
+  await expect(page.getByText("International order")).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText("Ships to Netherlands, Rotterdam")).toBeVisible();
+  await expect(page.getByText("Verified business: Rotterdam Foods BV, Netherlands")).toBeVisible();
+  await page.getByRole("button", { name: "Save shipment details" }).click();
+  await expect(page.locator("#sh-carrier")).toBeFocused();
+  await page.locator("#sh-carrier").fill("Maersk");
+  await page.locator("#sh-trackingNumber").fill("MSKU1234567");
+  await page.locator("#sh-departedAt").fill("2026-12-01");
+  await page.locator("#sh-eta").fill("2026-12-20");
+  await page.getByRole("button", { name: "Save shipment details" }).click();
+  await expect.poll(() => shipment).toMatchObject({ mode: "sea", carrier: "Maersk", trackingNumber: "MSKU1234567", eta: "2026-12-20" });
+  await expect(page.getByRole("heading", { name: "Documents" })).toBeVisible();
+  expect(await axe(page)).toEqual([]);
+});
+
+test("business verification: required fields and the certificate are checked before sending", async ({ page }) => {
+  await signIn(page);
+  await page.route("**/api/v1/marketplace/buyer-verification", (r) => r.request().method() === "GET" ? r.fulfill(json({ status: "none" })) : r.fallback());
+  await page.goto("/en/app/settings/business");
+  await expect(page.getByRole("heading", { level: 1, name: "Business verification" })).toBeVisible({ timeout: 20_000 });
+  await page.getByRole("button", { name: "Send for checking" }).click();
+  await expect(page.locator("#bv-companyName")).toBeFocused();
+  await expect(page.getByText("Choose a file.")).toBeVisible();
+  expect(await axe(page)).toEqual([]);
+});

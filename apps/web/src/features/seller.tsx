@@ -1,4 +1,5 @@
 "use client";
+import { OfferExport } from "./trade";
 import { BadgeCheck, BarChart3, Check, Clock, Package, Plus, ShieldCheck, Store, Tag, UserRound, Wallet } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
@@ -327,6 +328,7 @@ export function SellerOffers() {
                     </span>
                   ) : null}
                 </div>
+                <OfferExport offer={o} viewerIsSeller />
                 {counterFor === o.id ? (
                   <form onSubmit={(e) => { e.preventDefault(); if (Number(price) > 0) act(o, "counter", { pricePerUnit: price }); }} className="flex flex-wrap items-end gap-2">
                     <div className="space-y-1"><Label htmlFor={`ctr-${o.id}`}>{t("counterPrice")}</Label><Input id={`ctr-${o.id}`} inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} className="w-32" /></div>

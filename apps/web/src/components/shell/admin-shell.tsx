@@ -1,5 +1,5 @@
 "use client";
-import { ArrowLeft, BadgeCheck, Banknote, BarChart3, BookOpenCheck, ClipboardCheck, FileUp, Gavel, Globe2, LayoutDashboard, Megaphone, Menu, Scale, ScrollText, ShieldAlert, Users } from "lucide-react";
+import { ArrowLeft, BadgeCheck, Banknote, Building2, BarChart3, BookOpenCheck, ClipboardCheck, FileUp, Gavel, Globe2, LayoutDashboard, Megaphone, Menu, Scale, ScrollText, ShieldAlert, Users } from "lucide-react";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 import { Link, usePathname } from "@/i18n/navigation";
@@ -9,10 +9,6 @@ import { ThemeToggle } from "./theme-toggle";
 type Role = "admin" | "org_admin" | "enumerator" | "agronomist";
 const ALL: Role[] = ["admin", "org_admin", "enumerator", "agronomist"];
 
-/**
- * Sections per staff role. This only tidies the menu: the API authorises (and audits) every request, and
- * admin/layout.tsx has already checked server-side that the caller is staff.
- */
 export const ADMIN_SECTIONS = [
   { group: "g_data", items: [
     { href: "/admin", key: "overview", icon: LayoutDashboard, roles: ALL, exact: true },
@@ -24,6 +20,7 @@ export const ADMIN_SECTIONS = [
   { group: "g_people", items: [
     { href: "/admin/users", key: "users", icon: Users, roles: ["admin", "org_admin"] as Role[] },
     { href: "/admin/kyc", key: "sellerApprovals", icon: BadgeCheck, roles: ["admin", "org_admin"] as Role[] },
+    { href: "/admin/buyers", key: "buyerApprovals", icon: Building2, roles: ["admin"] as Role[] },
     { href: "/admin/moderation", key: "moderation", icon: ShieldAlert, roles: ["admin"] as Role[] },
     { href: "/admin/disputes", key: "disputes", icon: Gavel, roles: ["admin"] as Role[] },
   ] },
@@ -38,7 +35,6 @@ export const ADMIN_SECTIONS = [
   ] },
 ] as const;
 
-/** Sections a role sees (exported for tests). */
 export function sectionsFor(role: string) {
   return ADMIN_SECTIONS.map((g) => ({ ...g, items: g.items.filter((i) => (i.roles as readonly string[]).includes(role)) })).filter((g) => g.items.length);
 }

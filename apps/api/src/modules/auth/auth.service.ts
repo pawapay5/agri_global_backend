@@ -84,7 +84,7 @@ export class AuthService {
     if (problem) throw AppError.unprocessable("password_weak", problem);
     const u = await this.usersRepo.create({
       email: dto.email.toLowerCase(), passwordHash: await hashPassword(dto.password), fullName: dto.fullName,
-      countryIso2: dto.country, role: dto.role ?? "farmer", passwordChangedAt: new Date(),
+      countryIso2: dto.country, residenceCountry: dto.residenceCountry ?? dto.country, role: dto.role ?? "farmer", passwordChangedAt: new Date(),
     });
     await this.db.insert(consents).values([
       { userId: u.id, type: "terms", granted: true, version: "1.0", ip: client.ip, userAgent: client.userAgent },

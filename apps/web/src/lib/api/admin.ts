@@ -177,3 +177,17 @@ export function useCreateUser() {
     onSuccess: () => { void qc.invalidateQueries({ queryKey: ["admin", "users"] }); void qc.invalidateQueries({ queryKey: ["admin", "stats"] }); },
   });
 }
+
+// ── Buyer business checks ──
+export const useBuyerQueue = (status: "pending" | "verified" | "rejected") =>
+  useQuery({ queryKey: ["admin", "buyers", status] as const, queryFn: () => unwrap(api.GET("/v1/admin/buyers", { params: { query: { status, limit: 50 } } })),
+    staleTime: 0, gcTime: 60_000, refetchInterval: 240_000 });
+
+export function useBuyerDecision() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ userId, decision, reason }: { userId: string; decision: "approve" | "reject"; reason?: string }) =>
+      unwrap(api.POST("/v1/admin/buyers/{userId}/decision", { params: { path: { userId } }, body: { decision, ...(reason ? { reason } : {}) } })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["admin", "buyers"] }),
+  });
+}

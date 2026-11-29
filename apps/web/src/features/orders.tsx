@@ -1,4 +1,5 @@
 "use client";
+import { OrderTrade } from "./trade";
 import { AlertTriangle, Clock, CreditCard, FileUp, Loader2, MessageSquare, Package, Smartphone } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { Dialog } from "radix-ui";
@@ -113,6 +114,7 @@ export function OrderDetail({ id }: { id: string }) {
               <div className="flex justify-between text-base font-semibold"><dt>{t("total")}</dt><dd className="tabular">{money(o.total, cur, locale)}</dd></div>
             </dl>
           </Card>
+          <OrderTrade order={o} role={isBuyer ? "buyer" : o.sellerId === me.data?.id ? "seller" : me.data?.role === "admin" ? "admin" : null} />
           <Card className="space-y-3">
             <CardTitle className="text-base">{t("timeline")}</CardTitle>
             <ol className="space-y-2 border-s-2 border-border ps-4 text-sm">

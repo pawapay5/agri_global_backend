@@ -27,10 +27,11 @@ export class UsersService {
   async update(u: AuthUser, dto: UserUpdateDto, client: ClientMeta) {
     const current = await this.repo.mustGet(u.id);
     // Privileged roles (enumerator/admin/org_admin) are granted by admins only; don't let users self-demote out of them silently either.
-    if (dto.role && ["enumerator", "admin", "org_admin"].includes(current.role)) throw AppError.forbidden("role_managed_by_admin");
+    if (dto.role && ["enumerator", "agronomist", "admin", "org_admin"].includes(current.role)) throw AppError.forbidden("role_managed_by_admin");
     if (dto.country) await this.repo.assertCountry(dto.country);
     const updated = await this.repo.update(u.id, {
       ...(dto.fullName !== undefined && { fullName: dto.fullName }),
+      ...(dto.residenceCountry !== undefined && { residenceCountry: dto.residenceCountry }),
       ...(dto.role !== undefined && { role: dto.role }),
       ...(dto.country !== undefined && { countryIso2: dto.country }),
       ...(dto.avatarUrl !== undefined && { avatarUrl: dto.avatarUrl }),

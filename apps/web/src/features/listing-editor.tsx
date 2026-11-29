@@ -1,4 +1,5 @@
 "use client";
+import { ExportEditor, exportDraftFrom, exportPayload, type ExportDraft } from "./trade";
 import { AlertTriangle, ImagePlus, Loader2, Trash2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useRef, useState } from "react";
@@ -47,6 +48,7 @@ export function ListingEditor({ id }: { id?: string }) {
 function EditorForm({ existing }: { existing?: S["Listing"] }) {
   const t = useTranslations("sell");
   const tm = useTranslations("mp");
+  const tt = useTranslations("trade");
   const locale = useLocale();
   const router = useRouter();
   const me = useMe();
@@ -61,6 +63,8 @@ function EditorForm({ existing }: { existing?: S["Listing"] }) {
     quantity: existing?.quantity ?? "", minOrderQty: existing?.minOrderQty ?? "", lowStockThreshold: "", qualityGrade: (existing?.qualityGrade as Draft["qualityGrade"]) ?? "", harvestDate: existing?.harvestDate ?? "",
   }));
   const [errors, setErrors] = useState<DraftErrors>({});
+  const [exp, setExp] = useState<ExportDraft>(() => exportDraftFrom(existing?.export));
+  const [expErr, setExpErr] = useState<string | null>(null);
   const latest = useLatest(d.commodityId, me.data?.country ?? "");
   const marketCurrency = latest.data?.[0]?.value.display.currency;
   const currency = d.currency || marketCurrency || "";
@@ -75,19 +79,25 @@ function EditorForm({ existing }: { existing?: S["Listing"] }) {
     setErrors(errs);
     const first = Object.keys(errs)[0];
     if (first) { document.getElementById(`le-${first}`)?.focus(); return; }
+    const ex = exportPayload(exp);
+    if (!ex.ok) { setExpErr(tt(`exportErr_${ex.field}`)); document.getElementById(ex.field === "port" ? "ex-port" : ex.field === "minQuantity" ? "ex-min" : "ex-port")?.focus(); return; }
+    setExpErr(null);
+    // New listings only send export terms when there are some; edits send null to switch export off.
+    const createExport = ex.value ? { export: ex.value } : {};
+    const updateExport = { export: ex.value };
     const opt = (v: string) => (v.trim() ? v.trim() : undefined);
     if (!existing) {
       create.mutate({
         type: d.type, ...(d.type === "service" ? { serviceKind: d.serviceKind } : {}), ...(d.commodityId ? { commodityId: d.commodityId } : {}),
         title: d.title.trim(), ...(opt(d.description) ? { description: d.description.trim() } : {}), pricePerUnit: d.pricePerUnit.trim(), currency, unit: d.unit.trim(), quantity: d.quantity.trim(),
         ...(opt(d.minOrderQty) ? { minOrderQty: d.minOrderQty.trim() } : {}), ...(opt(d.lowStockThreshold) ? { lowStockThreshold: d.lowStockThreshold.trim() } : {}),
-        ...(d.qualityGrade ? { qualityGrade: d.qualityGrade } : {}), ...(d.harvestDate ? { harvestDate: d.harvestDate } : {}),
+        ...(d.qualityGrade ? { qualityGrade: d.qualityGrade } : {}), ...(d.harvestDate ? { harvestDate: d.harvestDate } : {}), ...createExport,
       }, { onSuccess: (l) => { fb.success(t("draftSaved")); router.replace(`/app/sell/listings/${l.id}`); }, onError: (x) => fb.error(problem(x as never)) });
     } else {
       update.mutate({
         title: d.title.trim(), description: d.description.trim(), pricePerUnit: d.pricePerUnit.trim(), quantity: d.quantity.trim(),
         ...(opt(d.minOrderQty) ? { minOrderQty: d.minOrderQty.trim() } : {}), ...(opt(d.lowStockThreshold) ? { lowStockThreshold: d.lowStockThreshold.trim() } : {}),
-        ...(d.qualityGrade ? { qualityGrade: d.qualityGrade } : {}), ...(d.harvestDate ? { harvestDate: d.harvestDate } : {}),
+        ...(d.qualityGrade ? { qualityGrade: d.qualityGrade } : {}), ...(d.harvestDate ? { harvestDate: d.harvestDate } : {}), ...updateExport,
       }, { onSuccess: () => fb.success(t("saved")), onError: (x) => fb.error(problem(x as never)) });
     }
   };
@@ -151,6 +161,7 @@ function EditorForm({ existing }: { existing?: S["Listing"] }) {
               <div className="space-y-1"><Label htmlFor="le-harvestDate">{t("harvestDate")}</Label><Input id="le-harvestDate" type="date" value={d.harvestDate} onChange={(e) => set("harvestDate", e.target.value)} /></div>
             </div>
           ) : null}
+          {d.type === "product" ? <ExportEditor value={exp} onChange={setExp} error={expErr} /> : null}
           <div className="flex flex-wrap gap-2">
             <Button type="submit" disabled={create.isPending || update.isPending}>{existing ? t("saveChanges") : t("createDraft")}</Button>
             {existing && existing.status === "draft" ? <Button type="button" variant="outline" onClick={() => void setStatus("active")} disabled={update.isPending}>{t("publish")}</Button> : null}
