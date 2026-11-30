@@ -33,11 +33,11 @@ export const useReviewQueue = (country: string | undefined, status: "pending" | 
     initialPageParam: "", getNextPageParam: (p) => p.nextCursor ?? undefined,
   });
 
-/** Approves everything in a queue that was waiting at `before` (when the reviewer loaded it). */
-export function useApproveAll() {
+/** Approves or rejects everything in a queue that was waiting at `before` (when the reviewer loaded it). */
+export function useReviewAll() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (body: S["BulkApprove"]) => unwrap(api.POST("/v1/admin/prices/review-all", { body })),
+    mutationFn: (body: S["BulkReview"]) => unwrap(api.POST("/v1/admin/prices/review-all", { body })),
     onSuccess: () => { void qc.invalidateQueries({ queryKey: ["admin", "review-queue"] }); void qc.invalidateQueries({ queryKey: ["admin", "stats"] }); },
   });
 }

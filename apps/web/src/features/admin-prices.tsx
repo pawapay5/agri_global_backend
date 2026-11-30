@@ -11,7 +11,7 @@ import { useFeedback, useProblemMessage } from "@/components/feedback/feedback";
 import { Badge, Button, Card, CardTitle, FieldError, Input, Label, Skeleton } from "@/components/ui/primitives";
 import { Link } from "@/i18n/navigation";
 import type { S } from "@/lib/api/browser";
-import { field, useAdminStats, useAuditLog, useCountries, useImportBatch, useImportPrices, useModels, useApproveAll, useReviewPrice, useReviewQueue, type Row } from "@/lib/api/admin";
+import { field, useAdminStats, useAuditLog, useCountries, useImportBatch, useImportPrices, useModels, useReviewAll, useReviewPrice, useReviewQueue, type Row } from "@/lib/api/admin";
 import { money, number, relativeTime, shortDate, unitLabel } from "@/lib/format";
 import { cn, pick } from "@/lib/utils";
 
@@ -188,19 +188,31 @@ export function PriceReview() {
   const [f, setF] = useQueryStates({ status: parseAsStringLiteral(STATUSES).withDefault("pending"), country: parseAsString });
   const queue = useReviewQueue(f.country ?? undefined, f.status);
   const items = queue.data?.pages.flatMap((p) => p.data) ?? [];
-  const approveAll = useApproveAll();
+  const reviewAll = useReviewAll();
   const fb = useFeedback();
   const problem = useProblemMessage();
-  const onApproveAll = async () => {
+  // Rejecting everything needs a reason (it's audited), entered in a small panel before the confirmation.
+  const [rejectingAll, setRejectingAll] = useState(false);
+  const [allReason, setAllReason] = useState("");
+  const [allReasonBad, setAllReasonBad] = useState(false);
+  const busy = reviewAll.isPending || queue.isFetching;
+  const onReviewAll = async (action: "approve" | "reject") => {
+    const reason = allReason.trim().slice(0, 500);
+    if (action === "reject" && !reason) { setAllReasonBad(true); document.getElementById("reject-all-reason")?.focus(); return; }
     const country = f.country ? pick((countries.data ?? []).find((c) => c.iso2 === f.country)?.name, locale) || f.country : t("allCountries");
-    const shown = `${number(items.length, locale)}${queue.hasNextPage ? "+" : ""}`;
-    if (!(await fb.confirm({ title: t("approveAllTitle", { status: t(`st_${f.status}`).toLocaleLowerCase(locale), n: shown }), description: t("approveAllBody", { scope: country }), confirmLabel: t("approveAll") }))) return;
+    const vars = { status: t(`st_${f.status}`).toLocaleLowerCase(locale), n: `${number(items.length, locale)}${queue.hasNextPage ? "+" : ""}` };
+    const ok = await fb.confirm(action === "approve"
+      ? { title: t("approveAllTitle", vars), description: t("approveAllBody", { scope: country }), confirmLabel: t("approveAll") }
+      : { title: t("rejectAllTitle", vars), description: t("rejectAllBody", { scope: country, reason }), confirmLabel: t("rejectAll"), destructive: true });
+    if (!ok) return;
     // Only what was waiting when this list loaded: anything that arrived since stays for review.
     const before = new Date(queue.dataUpdatedAt || Date.now()).toISOString();
-    approveAll.mutate({ status: f.status, before, ...(f.country ? { country: f.country } : {}) }, {
-      onSuccess: (r) => r.remaining > 0
-        ? fb.success(t("approvedAllMore", { n: number(r.approved, locale), left: number(r.remaining, locale) }))
-        : fb.success(t("approvedAll", { n: r.approved })),
+    reviewAll.mutate({ action, status: f.status, before, ...(f.country ? { country: f.country } : {}), ...(action === "reject" ? { reason } : {}) }, {
+      onSuccess: (r) => {
+        const done = action === "approve" ? "approvedAll" : "rejectedAll";
+        fb.success(r.remaining > 0 ? t(`${done}More`, { n: number(r.reviewed, locale), left: number(r.remaining, locale) }) : t(done, { n: r.reviewed }));
+        if (action === "reject" && r.remaining === 0) { setRejectingAll(false); setAllReason(""); }
+      },
       onError: (x) => fb.error(problem(x as never)),
     });
   };
@@ -209,9 +221,12 @@ export function PriceReview() {
       <h1 className="text-2xl font-bold">{t("review")}</h1>
       <div className="flex flex-wrap items-end gap-3">
         {items.length ? (
-          <Button className="ms-auto sm:order-last" onClick={() => void onApproveAll()} disabled={approveAll.isPending || queue.isFetching}>
-            <CheckCheck aria-hidden className="size-4" />{approveAll.isPending ? t("approvingAll") : t("approveAll")}
-          </Button>
+          <div className="ms-auto flex flex-wrap gap-2 sm:order-last">
+            <Button variant="ghost" onClick={() => setRejectingAll((v) => !v)} aria-expanded={rejectingAll} aria-controls="reject-all-panel" disabled={busy}>{t("rejectAll")}…</Button>
+            <Button onClick={() => void onReviewAll("approve")} disabled={busy}>
+              <CheckCheck aria-hidden className="size-4" />{reviewAll.isPending && reviewAll.variables?.action === "approve" ? t("approvingAll") : t("approveAll")}
+            </Button>
+          </div>
         ) : null}
         <RangeTabs size="sm" label={t("status")} value={f.status} onChange={(v) => void setF({ status: v === "pending" ? null : v })} options={STATUSES.map((s) => ({ value: s, label: t(`st_${s}`) }))} />
         <label className="flex flex-col gap-1 text-xs font-medium text-muted-fg">{t("country")}
@@ -220,6 +235,20 @@ export function PriceReview() {
           </select>
         </label>
       </div>
+      {rejectingAll && items.length ? (
+        <Card id="reject-all-panel" className="flex flex-wrap items-end gap-2 border-down/40">
+          <div className="min-w-56 flex-1 space-y-1">
+            <Label htmlFor="reject-all-reason">{t("rejectAllReason")}</Label>
+            <Input id="reject-all-reason" value={allReason} maxLength={500} aria-invalid={allReasonBad}
+              onChange={(e) => { setAllReason(e.target.value); if (e.target.value.trim()) setAllReasonBad(false); }} />
+          </div>
+          <Button variant="outline" className="border-down text-down" onClick={() => void onReviewAll("reject")} disabled={busy}>
+            <X aria-hidden className="size-4" />{reviewAll.isPending && reviewAll.variables?.action === "reject" ? t("rejectingAll") : t("rejectAll")}
+          </Button>
+          <Button variant="ghost" onClick={() => { setRejectingAll(false); setAllReasonBad(false); }}>{t("cancel")}</Button>
+          <FieldError>{allReasonBad ? t("reasonRequired") : null}</FieldError>
+        </Card>
+      ) : null}
       {queue.isPending ? <Skeleton className="h-72" /> : !items.length ? <EmptyState icon={ClipboardCheck} title={t("nothingWaiting")} /> : (
         <ul className="space-y-3">{items.map((o) => <li key={o.id}><ReviewItem o={o} /></li>)}</ul>
       )}

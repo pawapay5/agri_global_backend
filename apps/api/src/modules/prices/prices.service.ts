@@ -17,8 +17,8 @@ import { RANGE_DAYS, seriesStats } from "./price.logic";
 /** Converts (perKgLocal, perKgUsd) → display. Same-currency uses local; otherwise historical USD × today's USD→target. */
 export interface SeriesConverter { unit: string; currency: string; conv(local: string | number | null, usd?: string | number | null): string | null }
 
-/** Most rows one "approve all" click approves (each click is one statement, well inside the 15 s timeout). */
-export const APPROVE_ALL_MAX = 5000;
+/** Most rows one "approve all" or "reject all" click decides (each click is one statement, well inside the 15 s timeout). */
+export const REVIEW_ALL_MAX = 5000;
 
 const OBS_COLS = `o.id, o.observed_at, o.commodity_id, o.variety_id, o.market_id, o.price_type, o.amount, o.currency, o.unit_code,
   o.price_per_kg_local, o.price_per_kg_usd, o.fx_rate_id, o.status, o.source, o.outlier_score, o.flags`;
@@ -126,23 +126,32 @@ export class PricesService {
   }
 
   /**
-   * Approves everything waiting in one queue (org admins: their own country). Only rows created at or before `before`
-   * (when the reviewer loaded the queue) are touched, so nothing that arrived since is approved unseen. One audit entry.
+   * Approves or rejects everything waiting in one queue (org admins: their own country). Only rows created at or before
+   * `before` (when the reviewer loaded the queue) are touched, so nothing that arrived since is decided unseen.
+   * Rejecting needs a reason, as it does for a single price. One audit entry per call.
    */
-  async approveAll(d: { status: "pending" | "flagged"; country?: string; before: string }, user: AuthUser, client: ClientMeta) {
+  async reviewAll(d: { action: "approve" | "reject"; status: "pending" | "flagged"; country?: string; before: string; reason?: string },
+    user: AuthUser, client: ClientMeta) {
     const country = user.role === "admin" ? d.country ?? null : user.country;
     const before = new Date(d.before);
     if (Number.isNaN(before.getTime())) throw AppError.unprocessable("invalid_before", "before must be a date-time");
+    const reason = d.reason?.trim() || null;
+    if (d.action === "reject" && !reason) throw AppError.unprocessable("reason_required", "Give a reason for rejecting these prices");
+    const status = d.action === "approve" ? "approved" : "rejected";
     const rows = await this.sql.many<{ commodity_id: string; market_id: string; price_type: string; observed_at: Date }>(
-      `UPDATE price_observations o SET status = 'approved', reviewed_by = $3, reviewed_at = now(), review_reason = 'Approved with "approve all"'
+      `UPDATE price_observations o SET status = $6, reviewed_by = $3, reviewed_at = now(), review_reason = $7
        WHERE (o.id, o.observed_at) IN (
          SELECT id, observed_at FROM price_observations
          WHERE status = $1 AND ($2::char(2) IS NULL OR country_iso2 = $2) AND created_at <= $4
          ORDER BY created_at, id LIMIT $5)
          AND o.status = $1
        RETURNING o.commodity_id, o.market_id, o.price_type, o.observed_at`,
-      [d.status, country, user.id, before.toISOString(), APPROVE_ALL_MAX]);
-    if (rows.length) {
+      [d.status, country, user.id, before.toISOString(), REVIEW_ALL_MAX, status, reason ?? 'Approved with "approve all"']);
+    if (rows.length && status === "rejected") {
+      // Rejected prices never reached charts or alerts: nothing to refresh.
+      await this.audit.record({ actorId: user.id, action: "price.review.reject_all", entity: "price_observation",
+        data: { status: d.status, country, before: before.toISOString(), reviewed: rows.length, reason } }, client);
+    } else if (rows.length) {
       // Alerts: once per series and day, not once per row.
       const series = new Map(rows.map((r) => [`${r.commodity_id}|${r.market_id}|${r.price_type}|${r.observed_at.toISOString().slice(0, 10)}`, r]));
       for (const r of series.values()) await this.ingest.onApproved(r.commodity_id, r.market_id, r.price_type, r.observed_at);
@@ -151,12 +160,12 @@ export class PricesService {
       const from = Math.min(...times), to = Math.max(...times);
       if (Date.now() - from > 100 * 86_400_000) await this.queue.refreshAggregates({ from: new Date(from).toISOString(), to: new Date(to + 86_400_000).toISOString() });
       await this.audit.record({ actorId: user.id, action: "price.review.approve_all", entity: "price_observation",
-        data: { status: d.status, country, before: before.toISOString(), approved: rows.length } }, client);
+        data: { status: d.status, country, before: before.toISOString(), reviewed: rows.length } }, client);
     }
     const left = await this.sql.one<{ n: number }>(
       `SELECT count(*)::int AS n FROM price_observations WHERE status = $1 AND ($2::char(2) IS NULL OR country_iso2 = $2) AND created_at <= $3`,
       [d.status, country, before.toISOString()]);
-    return { approved: rows.length, remaining: left?.n ?? 0 };
+    return { reviewed: rows.length, remaining: left?.n ?? 0 };
   }
 
   // ── read ──
