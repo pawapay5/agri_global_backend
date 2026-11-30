@@ -351,3 +351,7 @@ export const useFarmingProfile = (enabled = true) =>
 /** Indicative daily exchange rates from `base` (for showing amounts in the buyer's currency; charges stay in `base`). */
 export const useFxRates = (base: string) =>
   useQuery({ queryKey: ["fx", base] as const, queryFn: () => unwrap(api.GET("/v1/fx/rates", { params: { query: { base } } })), enabled: /^[A-Z]{3}$/.test(base), staleTime: 3_600_000, retry: 1 });
+
+/** One country pack (currency, units, languages), e.g. the seller's market for pricing listings. */
+export const useCountryInfo = (iso2: string) =>
+  useQuery({ queryKey: ["country", iso2] as const, queryFn: () => unwrap(api.GET("/v1/countries/{iso2}", { params: { path: { iso2 } } })), enabled: /^[A-Z]{2}$/.test(iso2), staleTime: 3_600_000 });

@@ -50,18 +50,18 @@ export class QueueService implements OnModuleDestroy {
     return this.q(QUEUES.notifications).add("send-otp", job, { attempts: 3, backoff: { type: "fixed", delay: 1500 } });
   }
   dispatch(job: DispatchNotificationJob, opts?: JobsOptions) {
-    return this.q(QUEUES.notifications).add("dispatch", job, { ...opts, jobId: job.dedupeKey ? `dispatch:${job.dedupeKey}` : undefined });
+    return this.q(QUEUES.notifications).add("dispatch", job, { ...opts, jobId: job.dedupeKey ? safeJobId(`dispatch_${job.dedupeKey}`) : undefined });
   }
   evaluateSeries(job: EvaluateSeriesJob) {
     const id = `eval:${job.commodityId}:${job.marketId}:${job.priceType}:${job.bucket}`;
-    return this.q(QUEUES.alerts).add("evaluate-series", job, { jobId: id.replace(/:/g, "_") });
+    return this.q(QUEUES.alerts).add("evaluate-series", job, { jobId: safeJobId(id) });
   }
   refreshAggregates(job: RefreshAggregatesJob) {
     return this.q(QUEUES.prices).add("refresh-aggregates", job);
   }
   /** Generic enqueue with an optional dedupe job id. */
   raw(queue: string, name: string, data: unknown, jobId?: string, opts?: JobsOptions) {
-    return this.q(queue).add(name, data, { ...opts, jobId });
+    return this.q(queue).add(name, data, { ...opts, jobId: jobId ? safeJobId(jobId) : undefined });
   }
 
   queue(name: string) { return this.q(name); }
@@ -72,3 +72,12 @@ export class QueueService implements OnModuleDestroy {
 @Global()
 @Module({ providers: [QueueService], exports: [QueueService] })
 export class QueueModule {}
+
+/**
+ * BullMQ rejects custom job ids that contain ':' (its key separator) or that look like integers. Dedupe keys are written
+ * as "kind:id:…", so every id goes through here (exported for tests). Same key in, same id out, so dedupe still works.
+ */
+export function safeJobId(id: string): string {
+  const s = id.replace(/:/g, "_");
+  return /^\d+$/.test(s) ? `j_${s}` : s;
+}

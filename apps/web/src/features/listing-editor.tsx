@@ -9,7 +9,7 @@ import { Badge, Button, Card, CardTitle, FieldError, Input, Label, Skeleton } fr
 import { Link, useRouter } from "@/i18n/navigation";
 import type { S } from "@/lib/api/browser";
 import { useCreateListing, useListing, useListingPhotos, useUpdateListing } from "@/lib/api/market";
-import { useCommodities, useLatest, useMe } from "@/lib/api/queries";
+import { useCommodities, useCountryInfo, useLatest, useMe } from "@/lib/api/queries";
 import { pctPlain } from "@/lib/format";
 import { pick } from "@/lib/utils";
 import { IMAGE_ACCEPT, isHttp, MAX_UPLOAD_MB, tooBig } from "./market-common";
@@ -66,8 +66,9 @@ function EditorForm({ existing }: { existing?: S["Listing"] }) {
   const [exp, setExp] = useState<ExportDraft>(() => exportDraftFrom(existing?.export));
   const [expErr, setExpErr] = useState<string | null>(null);
   const latest = useLatest(d.commodityId, me.data?.country ?? "");
-  const marketCurrency = latest.data?.[0]?.value.display.currency;
-  const currency = d.currency || marketCurrency || "";
+  // Listings are priced in the seller's market currency (the API requires it); it isn't typed in.
+  const country = useCountryInfo(me.data?.country ?? "");
+  const currency = existing?.currency ?? country.data?.currency ?? latest.data?.[0]?.value.display.currency ?? "";
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((s) => ({ ...s, [k]: v }));
   const err = (k: keyof Draft) => (errors[k] ? <FieldError><span id={`le-${k}-err`}>{t(errors[k]!)}</span></FieldError> : null);
   const aria = (k: keyof Draft) => ({ "aria-invalid": Boolean(errors[k]), "aria-describedby": errors[k] ? `le-${k}-err` : undefined });
@@ -143,7 +144,7 @@ function EditorForm({ existing }: { existing?: S["Listing"] }) {
           <div className="space-y-1"><Label htmlFor="le-description">{t("description")}</Label><textarea id="le-description" rows={5} maxLength={4000} value={d.description} onChange={(e) => set("description", e.target.value)} className="w-full rounded-xl border border-border bg-background p-3 text-sm" {...aria("description")} />{err("description")}</div>
           <div className="grid gap-4 sm:grid-cols-3">
             <div className="space-y-1"><Label htmlFor="le-pricePerUnit">{t("price")}</Label><Input id="le-pricePerUnit" inputMode="decimal" value={d.pricePerUnit} onChange={(e) => set("pricePerUnit", e.target.value)} {...aria("pricePerUnit")} />{err("pricePerUnit")}</div>
-            <div className="space-y-1"><Label htmlFor="le-currency">{t("currency")}</Label><Input id="le-currency" value={currency} maxLength={3} disabled={Boolean(existing)} onChange={(e) => set("currency", e.target.value.toUpperCase())} {...aria("currency")} />{err("currency")}</div>
+            <div className="space-y-1"><Label htmlFor="le-currency">{t("currency")}</Label><Input id="le-currency" value={currency} readOnly aria-readonly="true" aria-invalid={Boolean(errors.currency)} aria-describedby={errors.currency ? "le-currency-hint le-currency-err" : "le-currency-hint"} className="bg-muted" /><p id="le-currency-hint" className="text-xs text-muted-fg">{t("currencyHint")}</p>{err("currency")}</div>
             <div className="space-y-1"><Label htmlFor="le-unit">{t("unit")}</Label><Input id="le-unit" list="le-units" value={d.unit} maxLength={32} disabled={Boolean(existing)} onChange={(e) => set("unit", e.target.value)} {...aria("unit")} /><datalist id="le-units">{UNITS.map((u) => <option key={u} value={u} />)}</datalist>{err("unit")}</div>
           </div>
           <div className="grid gap-4 sm:grid-cols-3">

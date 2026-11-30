@@ -181,6 +181,10 @@ export class MarketplaceService {
     const seller = await this.sql.one<{ country_iso2: string; region_id: string | null; kyc_status: string }>(`SELECT country_iso2, region_id, kyc_status FROM seller_profiles WHERE user_id = $1`, [user.id]);
     if (!seller) throw AppError.unprocessable("seller_profile_required", "Create a seller profile first");
     if (seller.kyc_status !== "verified") throw AppError.forbidden("seller_not_verified", "Your seller application must be approved before you can list");
+    // Listings are priced in the seller's own currency: payments, commission and the fair-price check all run in it, and
+    // overseas buyers see a converted total at checkout. (Also stops typos like "CED" reaching the database.)
+    const local = (await this.sql.one<{ currency: string }>(`SELECT currency FROM countries WHERE iso2 = $1`, [seller.country_iso2]))?.currency;
+    if (local && d.currency !== local) throw AppError.unprocessable("listing_currency", `List your price in ${local}, the currency of your market`);
     if (d.type === "service" && !d.serviceKind) throw AppError.unprocessable("service_kind_required", "Choose transport, storage or input supply");
     if (d.type === "product" && !d.commodityId && !d.categoryId) throw AppError.unprocessable("category_required", "Choose a commodity or category");
     if (!(await this.sql.one(`SELECT 1 FROM units WHERE code = $1`, [d.unit]))) throw AppError.unprocessable("unit_unknown", d.unit);

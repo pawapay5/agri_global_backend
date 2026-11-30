@@ -140,7 +140,7 @@ export async function sweepNewAggregates(db: Pool, alertsQueue: Queue, log: Logg
       [wm?.processed_until ?? new Date(0), until])).rows;
     for (const s of series) {
       const id = `eval_${s.commodity_id}_${s.market_id}_${s.price_type}_${s.bucket}`;
-      await alertsQueue.add("evaluate-series", { commodityId: s.commodity_id, marketId: s.market_id, priceType: s.price_type, bucket: s.bucket }, { jobId: id, removeOnComplete: { age: 3600 } });
+      await alertsQueue.add("evaluate-series", { commodityId: s.commodity_id, marketId: s.market_id, priceType: s.price_type, bucket: s.bucket }, { jobId: safeJobId(id), removeOnComplete: { age: 3600 } });
     }
     await client.query(`UPDATE aggregate_watermarks SET processed_until = $1 WHERE name = 'alerts'`, [until]);
     await client.query("COMMIT");
@@ -162,4 +162,10 @@ export async function refreshAggregates(db: Pool, from: string, to: string) {
   const wFrom = new Date(Date.parse(from) - 7 * 86_400_000).toISOString();
   const wTo = new Date(Date.parse(to) + 7 * 86_400_000).toISOString();
   await db.query(`CALL refresh_continuous_aggregate('price_weekly', $1::timestamptz, $2::timestamptz)`, [wFrom, wTo]);
+}
+
+/** BullMQ rejects job ids containing ':' (date-time buckets have them) or that look like integers (exported for tests). */
+export function safeJobId(id: string): string {
+  const s = id.replace(/:/g, "_");
+  return /^\d+$/.test(s) ? `j_${s}` : s;
 }
