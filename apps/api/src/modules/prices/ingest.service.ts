@@ -30,21 +30,32 @@ export class PriceIngestService {
   constructor(private readonly sql: Sql, private readonly money: MoneyService, private readonly queue: QueueService, private readonly audit: AuditService,
     private readonly storage: StorageService) {}
 
-  async ingest(o: RawObservation, db?: PoolClient, opts: { enqueue?: boolean } = {}): Promise<IngestResult> {
+  async ingest(o: RawObservation, db?: PoolClient, opts: { enqueue?: boolean; lookups?: IngestLookups } = {}): Promise<IngestResult> {
     const q = <T extends object>(text: string, v: unknown[]) => (db ? db.query<T & import("pg").QueryResultRow>(text, v).then((r) => r.rows) : this.sql.many<T & import("pg").QueryResultRow>(text, v));
+    // Reference lookups (market, commodity, FX for a day, source trust) give the same answer for every row of an import,
+    // so a batch passes a shared cache and each is fetched once rather than once per row.
+    const memo = <T>(key: string, fn: () => Promise<T>): Promise<T> => {
+      const m = opts.lookups;
+      if (!m) return fn();
+      let p = m.get(key) as Promise<T> | undefined;
+      if (!p) { p = fn(); m.set(key, p); p.catch(() => m.delete(key)); }
+      return p;
+    };
 
     const hard = validateObservation({ amount: Number(o.amount), observedAt: o.observedAt });
     if (!hard.ok) throw AppError.unprocessable(`invalid_${hard.field}`, hard.message!);
 
-    const [market] = await q<{ country_iso2: string; region_id: string | null; currency: string }>(
-      `SELECT m.country_iso2, m.region_id, c.currency FROM markets m JOIN countries c ON c.iso2 = m.country_iso2 WHERE m.id = $1 AND m.active`, [o.marketId]);
+    const [market] = await memo(`market:${o.marketId}`, () => q<{ country_iso2: string; region_id: string | null; currency: string }>(
+      `SELECT m.country_iso2, m.region_id, c.currency FROM markets m JOIN countries c ON c.iso2 = m.country_iso2 WHERE m.id = $1 AND m.active`, [o.marketId]));
     if (!market) throw AppError.unprocessable("market_unknown", "Market not found or inactive");
-    const [commodity] = await q<{ id: string }>(`SELECT id FROM commodities WHERE id = $1 AND active`, [o.commodityId]);
+    const [commodity] = await memo(`commodity:${o.commodityId}`, () => q<{ id: string }>(`SELECT id FROM commodities WHERE id = $1 AND active`, [o.commodityId]));
     if (!commodity) throw AppError.unprocessable("commodity_unknown", "Commodity not found");
     if (o.varietyId) {
-      const [v] = await q(`SELECT 1 FROM varieties WHERE id = $1 AND commodity_id = $2`, [o.varietyId, o.commodityId]);
+      const [v] = await memo(`variety:${o.varietyId}:${o.commodityId}`, () => q(`SELECT 1 FROM varieties WHERE id = $1 AND commodity_id = $2`, [o.varietyId, o.commodityId]));
       if (!v) throw AppError.unprocessable("variety_unknown", "Variety does not belong to commodity");
     }
+    const day = o.observedAt.toISOString().slice(0, 10);
+    const fxNearest = (cur: string) => memo(`fx:${cur}:${day}`, () => this.money.rateNearest(cur, "USD", o.observedAt));
 
     // Normalise. Prices observed in a foreign currency are converted to local through USD.
     const kgPerUnit = await this.money.kgPerUnit(o.commodityId, o.unit, market.country_iso2);
@@ -52,12 +63,12 @@ export class PriceIngestService {
     // The local price is what charts and forecasts use; the USD copy needs a rate. Historical rows older than the FX
     // history use the nearest later rate, flagged so the USD figure is known to be approximate.
     const fxFlags: string[] = [];
-    const localToUsd = await this.money.rateNearest(market.currency, "USD", o.observedAt);
+    const localToUsd = await fxNearest(market.currency);
     if (!localToUsd) throw AppError.unprocessable("fx_missing", fxMissing(market.currency));
     if (localToUsd.approximate) fxFlags.push("fx_nearest_rate");
     let perKgLocal = perKgObserved;
     if (o.currency !== market.currency) {
-      const obsToUsd = o.currency === "USD" ? { rate: "1", approximate: false } : await this.money.rateNearest(o.currency, "USD", o.observedAt);
+      const obsToUsd = o.currency === "USD" ? { rate: "1", approximate: false } : await fxNearest(o.currency);
       if (!obsToUsd) throw AppError.unprocessable("fx_missing", fxMissing(o.currency));
       if (obsToUsd.approximate && !fxFlags.length) fxFlags.push("fx_nearest_rate");
       perKgLocal = perKgObserved.mul(obsToUsd.rate).div(localToUsd.rate);
@@ -83,7 +94,7 @@ export class PriceIngestService {
     const z = robustZ(perKgLocal.toNumber(), reference);
 
     let trust = 1;
-    if (o.sourceId) trust = Number((await q<{ trust_weight: string }>(`SELECT trust_weight FROM data_sources WHERE id = $1`, [o.sourceId]))[0]?.trust_weight ?? 1);
+    if (o.sourceId) trust = Number((await memo(`source:${o.sourceId}`, () => q<{ trust_weight: string }>(`SELECT trust_weight FROM data_sources WHERE id = $1`, [o.sourceId])))[0]?.trust_weight ?? 1);
     const decision = decideStatus(o.source, z, { corroborated: (refRow?.corroborating ?? 0) > 0, sourceTrust: trust });
     const zStored = z === null ? null : Number.isFinite(z) ? Math.round(z * 1000) / 1000 : Math.sign(z) * 99;
 
@@ -195,19 +206,20 @@ export class PriceIngestService {
         `UPDATE price_import_batches SET processed_rows = $2, accepted = $3, flagged = $4, rejected = $5, errors = $6 WHERE id = $1`,
         [batchId, processed, accepted, flagged, rejected, JSON.stringify(errors)]);
 
-      for (const [i, r] of rows.entries()) {
+      const lookups: IngestLookups = new Map();
+
+      const processRow = async (r: Record<string, string>, i: number) => {
         const rowNo = i + 2; // header is line 1
         const marketId = markets.get(r.market_code!); const commodityId = commodities.get(r.commodity_code!);
         const observedAt = new Date(r.observed_at!);
-        const fail = (field: string, message: string) => { rejected++; if (errors.length < 500) errors.push({ row: rowNo, field, message }); };
-        if (i > 0 && i % IMPORT_PROGRESS_EVERY === 0) await save(i);
-        if (!marketId) { fail("market_code", `Unknown market '${r.market_code}'`); continue; }
-        if (!commodityId) { fail("commodity_code", `Unknown commodity '${r.commodity_code}'`); continue; }
-        if (Number.isNaN(observedAt.getTime())) { fail("observed_at", "Invalid date"); continue; }
-        if (!["retail", "wholesale", "farm_gate"].includes(r.price_type!)) { fail("price_type", "Must be retail, wholesale or farm_gate"); continue; }
-        if (!/^\d+(\.\d+)?$/.test(r.amount ?? "")) { fail("amount", "Must be a positive decimal"); continue; }
+        const fail = (field: string, message: string) => { rejected++; errors.push({ row: rowNo, field, message }); };
+        if (!marketId) return fail("market_code", `Unknown market '${r.market_code}'`);
+        if (!commodityId) return fail("commodity_code", `Unknown commodity '${r.commodity_code}'`);
+        if (Number.isNaN(observedAt.getTime())) return fail("observed_at", "Invalid date");
+        if (!["retail", "wholesale", "farm_gate"].includes(r.price_type!)) return fail("price_type", "Must be retail, wholesale or farm_gate");
+        if (!/^\d+(\.\d+)?$/.test(r.amount ?? "")) return fail("amount", "Must be a positive decimal");
         const varietyId = r.variety_code ? varieties.get(`${commodityId}:${r.variety_code}`) : undefined;
-        if (r.variety_code && !varietyId) { fail("variety_code", `Unknown variety '${r.variety_code}'`); continue; }
+        if (r.variety_code && !varietyId) return fail("variety_code", `Unknown variety '${r.variety_code}'`);
 
         try {
           const obs: RawObservation = {
@@ -215,17 +227,31 @@ export class PriceIngestService {
             observedAt, quality: r.quality || null, source, sourceId: sourceId ?? null, sourceRef: r.source_ref || `${batchId}:${rowNo}`,
             submittedBy: b.uploaded_by, importBatchId: batchId,
           };
+          let res: IngestResult | undefined;
           if (dryRun) {
-            await this.sql.tx(async (c) => { await this.ingest(obs, c, { enqueue: false }); throw new DryRunRollback(); }).catch((e) => { if (!(e instanceof DryRunRollback)) throw e; });
-            accepted++;
+            // Runs the real insert (so database checks apply), then rolls it back.
+            await this.sql.tx(async (c) => { res = await this.ingest(obs, c, { enqueue: false, lookups }); throw new DryRunRollback(); })
+              .catch((e) => { if (!(e instanceof DryRunRollback)) throw e; });
           } else {
-            const res = await this.ingest(obs);
-            if (res.status === "flagged" || res.status === "pending") flagged++; else accepted++;
+            res = await this.ingest(obs, undefined, { lookups });
           }
+          if (res?.status === "flagged" || res?.status === "pending") flagged++; else accepted++;
         } catch (e) {
           fail("row", e instanceof AppError ? e.detail ?? e.code : "Unexpected error");
           if (!(e instanceof AppError)) this.log.error({ err: e, row: rowNo }, "csv row failed");
         }
+      };
+
+      // Rows run a few at a time (the API keeps the rest of its connection pool); progress is saved after each block.
+      for (let start = 0; start < rows.length; start += IMPORT_PROGRESS_EVERY) {
+        const block = rows.slice(start, start + IMPORT_PROGRESS_EVERY);
+        let next = 0;
+        await Promise.all(Array.from({ length: Math.min(IMPORT_CONCURRENCY, block.length) }, async () => {
+          while (next < block.length) { const j = next++; await processRow(block[j]!, start + j); }
+        }));
+        errors.sort((x, y) => x.row - y.row);
+        if (errors.length > 500) errors.length = 500;
+        if (start + block.length < rows.length) await save(start + block.length);
       }
 
       await save(rows.length);
@@ -250,6 +276,10 @@ export class PriceIngestService {
 export const IMPORT_QUEUE = "imports";
 /** How often (in rows) a running import saves its progress. */
 export const IMPORT_PROGRESS_EVERY = 250;
+/** Rows processed at once by an import (each holds one database connection; the pool has 20). */
+export const IMPORT_CONCURRENCY = 6;
+/** Per-import cache of reference lookups, shared by every row of the batch. */
+export type IngestLookups = Map<string, Promise<unknown>>;
 
 /** Runs queued CSV imports on the scheduler deployment (RUN_SCHEDULERS=true), one at a time. */
 @Injectable()

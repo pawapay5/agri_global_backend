@@ -11,7 +11,7 @@ function setup(batch: Record<string, unknown> = {}) {
   const sql = {
     one: vi.fn(async (q: string) => q.startsWith("INSERT INTO price_import_batches") ? { id: "b1" } : q.includes("FROM fx_rates f") ? { currency: "GHS", has: batch.fxLoaded ?? true } : row),
     many: vi.fn(async (q: string) => q.includes("FROM markets") ? [{ code: "kumasi-central", id: "m1" }] : q.includes("FROM commodities") ? [{ code: "maize", id: "c1" }] : []),
-    exec: vi.fn(), tx: vi.fn(async (): Promise<unknown> => { throw new Error("rollback"); }),
+    exec: vi.fn(), tx: vi.fn(async (_fn: (c: unknown) => Promise<unknown>): Promise<unknown> => { throw new Error("rollback"); }),
   };
   const queue = { raw: vi.fn(), refreshAggregates: vi.fn() };
   const storage = { put: vi.fn(), get: vi.fn().mockResolvedValue(CSV), remove: vi.fn().mockResolvedValue(undefined), cfg: { s3: { reportsBucket: "private" } } };
@@ -56,6 +56,33 @@ describe("CSV imports run in the background", () => {
     const { svc } = setup({ uploaded_by: "someone-else", country_iso2: "NG" });
     await expect(svc.batch({ id: "o1", role: "org_admin", country: "GH" } as never, "b1")).rejects.toMatchObject({ code: "import_not_found" });
     await expect(svc.batch(admin, "b1")).resolves.toMatchObject({ batchId: "b1" });
+  });
+  it("a dry run reports the rows that would be flagged for review, not just accepted", async () => {
+    const { svc, sql } = setup();
+    sql.tx.mockImplementation(async (fn: (c: unknown) => Promise<unknown>) => fn({}));
+    vi.spyOn(svc, "ingest").mockResolvedValue({ id: "o1", status: "flagged", flags: ["outlier"], outlierScore: 5, duplicate: false });
+    await svc.runImport("b1");
+    const saved = sql.exec.mock.calls.find((c) => String(c[0]).includes("processed_rows = $2"))!;
+    expect(saved[1]!.slice(2, 5)).toEqual([0, 1, 1]); // accepted, flagged, rejected
+  });
+  it("an import looks up each market, commodity and day's exchange rate once, not once per row", async () => {
+    const queries: string[] = [];
+    const db = { query: vi.fn(async (text: string) => {
+      queries.push(text);
+      if (text.includes("FROM markets m")) return { rows: [{ country_iso2: "GH", region_id: null, currency: "GHS" }] };
+      if (text.includes("FROM commodities")) return { rows: [{ id: "c1" }] };
+      if (text.startsWith("INSERT")) return { rows: [{ id: "o1", status: "approved", flags: [], outlier_score: null, inserted: true }] };
+      return { rows: [{ region_vals: null, country_vals: null, corroborating: 0 }] };
+    }) };
+    const money = { kgPerUnit: vi.fn(async () => "1"), rateNearest: vi.fn(async () => ({ id: "fx1", rate: "0.08", approximate: false })) };
+    const svc = new PriceIngestService({} as never, money as never, {} as never, {} as never, {} as never);
+    const lookups = new Map();
+    const obs = { commodityId: "c1", marketId: "m1", priceType: "wholesale", amount: "4.2", currency: "GHS", unit: "kg", observedAt: new Date("2026-05-04"), source: "admin_csv" } as never;
+    for (let n = 0; n < 3; n++) await svc.ingest(obs, db as never, { enqueue: false, lookups });
+    expect(queries.filter((t) => t.includes("FROM markets m"))).toHaveLength(1);
+    expect(queries.filter((t) => t.includes("FROM commodities"))).toHaveLength(1);
+    expect(money.rateNearest).toHaveBeenCalledTimes(1);
+    expect(queries.filter((t) => t.startsWith("INSERT"))).toHaveLength(3);
   });
   it("stops with one clear message when no exchange rate has ever been loaded", async () => {
     const { svc, sql } = setup({ fxLoaded: false });
