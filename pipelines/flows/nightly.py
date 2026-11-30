@@ -103,6 +103,17 @@ def nightly(country: str = "GH", promote: str = "auto", full: bool = False) -> d
         return stats
 
 
+@flow(name="retrain-country")
+def retrain_country(country: str) -> dict:
+    """On request (after a real import or a bulk approval): refresh the aggregates over all history (imports are often
+    backfills), then retrain and publish forecasts. Lighter than the nightly run: no FX, WFP or weather pull."""
+    with run_log("retrain-country", country) as stats:
+        aggregate(None)
+        stats["train"] = train_predict(country, "auto")
+        get_run_logger().info("%s retrain: %s", country, stats["train"])
+        return stats
+
+
 @flow(name="nightly-all")
 def nightly_all(promote: str = "auto", full: bool = False) -> list[dict]:
     with db() as conn, conn.cursor() as cur:

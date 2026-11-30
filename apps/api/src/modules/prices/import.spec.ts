@@ -84,6 +84,18 @@ describe("CSV imports run in the background", () => {
     expect(money.rateNearest).toHaveBeenCalledTimes(1);
     expect(queries.filter((t) => t.startsWith("INSERT"))).toHaveLength(3);
   });
+  it("a real import asks for forecasts to be retrained; a dry run doesn't", async () => {
+    const real = setup({ dry_run: false });
+    vi.spyOn(real.svc, "ingest").mockResolvedValue({ id: "o1", status: "approved", flags: [], outlierScore: null, duplicate: false });
+    await real.svc.runImport("b1");
+    const asked = real.sql.exec.mock.calls.filter((c) => String(c[0]).includes("forecast_retrain_requests"));
+    expect(asked.map((c) => (c as unknown as [string, unknown[]])[1].slice(0, 2))).toEqual([["GH", "import b1"]]);
+
+    const dry = setup();
+    dry.sql.tx.mockImplementation(async () => undefined);
+    await dry.svc.runImport("b1");
+    expect(dry.sql.exec.mock.calls.some((c) => String(c[0]).includes("forecast_retrain_requests"))).toBe(false);
+  });
   it("stops with one clear message when no exchange rate has ever been loaded", async () => {
     const { svc, sql } = setup({ fxLoaded: false });
     await expect(svc.runImport("b1")).rejects.toMatchObject({ code: "fx_missing" });

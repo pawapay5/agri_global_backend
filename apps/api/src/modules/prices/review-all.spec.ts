@@ -4,8 +4,8 @@ import { PricesService, REVIEW_ALL_MAX } from "./prices.service";
 
 const day = (s: string) => new Date(`${s}T00:00:00Z`);
 
-function setup(updated: { commodity_id: string; market_id: string; price_type: string; observed_at: Date }[], remaining = 0) {
-  const sql = { many: vi.fn(async () => updated), one: vi.fn(async () => ({ n: remaining })) };
+function setup(updated: { commodity_id: string; market_id: string; price_type: string; observed_at: Date; country_iso2?: string }[], remaining = 0) {
+  const sql = { many: vi.fn(async () => updated), one: vi.fn(async () => ({ n: remaining })), exec: vi.fn(async (_q: string, _p: unknown[]) => undefined) };
   const ingest = { onApproved: vi.fn() };
   const audit = { record: vi.fn() };
   const queue = { refreshAggregates: vi.fn() };
@@ -41,6 +41,13 @@ describe("approve all in the review queue", () => {
     expect(audit.record.mock.calls[0]![0]).toMatchObject({ action: "price.review.approve_all", data: { reviewed: 3 } });
     expect(queue.refreshAggregates).not.toHaveBeenCalled(); // recent: the automatic refresh covers it
   });
+  it("asks for the approved prices' countries to be retrained soon (once each)", async () => {
+    const r = { commodity_id: "c1", market_id: "m1", price_type: "wholesale", observed_at: day("2026-11-20"), country_iso2: "GH" };
+    const { svc, sql } = setup([r, { ...r }, { ...r, country_iso2: "NG" }]);
+    await svc.reviewAll({ action: "approve", status: "flagged", before }, admin, {} as never);
+    const asks = sql.exec.mock.calls.filter((c) => c[0].includes("forecast_retrain_requests")).map((c) => c[1][0]);
+    expect(asks).toEqual(["GH", "NG"]);
+  });
   it("refreshes the charts' aggregates when it approves old history", async () => {
     const { svc, queue } = setup([{ commodity_id: "c1", market_id: "m1", price_type: "retail", observed_at: day("2026-05-04") }]);
     await svc.reviewAll({ action: "approve", status: "pending", before }, admin, {} as never);
@@ -68,6 +75,7 @@ describe("reject all in the review queue", () => {
     expect(params(sql)[1].slice(5)).toEqual(["rejected", "Test upload"]);
     expect(ingest.onApproved).not.toHaveBeenCalled();
     expect(queue.refreshAggregates).not.toHaveBeenCalled();
+    expect(sql.exec).not.toHaveBeenCalled(); // rejecting adds no history: no retrain
     expect(audit.record).toHaveBeenCalledTimes(1);
     expect(audit.record.mock.calls[0]![0]).toMatchObject({ action: "price.review.reject_all", data: { reviewed: 2, reason: "Test upload" } });
   });
