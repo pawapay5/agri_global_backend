@@ -24,6 +24,8 @@ ARG NEXT_PUBLIC_API_PUBLIC_URL=
 ARG NEXT_PUBLIC_BILLING_PROVIDERS=paystack
 # Public host serving uploaded images (MinIO/S3), allowed in next/image.
 ARG IMAGES_HOST=
+# The same storage address with its scheme (http:// or https://): next/image allows exactly that origin.
+ARG IMAGES_ORIGIN=
 ENV NEXT_PUBLIC_SITE_URL=$NEXT_PUBLIC_SITE_URL \
     NEXT_PUBLIC_GOOGLE_CLIENT_ID=$NEXT_PUBLIC_GOOGLE_CLIENT_ID \
     NEXT_PUBLIC_APPLE_SERVICE_ID=$NEXT_PUBLIC_APPLE_SERVICE_ID \

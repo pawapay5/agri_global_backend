@@ -29,8 +29,18 @@ export function realtimeConnect(raw: string | undefined): string[] {
   }
 }
 
-export function buildCsp({ nonce, dev = process.env.NODE_ENV !== "production", https = !dev, providers = CONFIGURED, apiPublicUrl = process.env.NEXT_PUBLIC_API_PUBLIC_URL }: {
-  nonce?: string; dev?: boolean; https?: boolean; providers?: Record<keyof typeof PROVIDERS, boolean>; apiPublicUrl?: string;
+/** The storage origin that serves uploaded images, exactly as configured (http:// or https://), or nothing. */
+export function imagesOrigin(raw: string | undefined): string[] {
+  try {
+    const u = new URL(raw ?? "");
+    return u.protocol === "https:" || u.protocol === "http:" ? [u.origin] : [];
+  } catch {
+    return [];
+  }
+}
+
+export function buildCsp({ nonce, dev = process.env.NODE_ENV !== "production", https = !dev, providers = CONFIGURED, apiPublicUrl = process.env.NEXT_PUBLIC_API_PUBLIC_URL, imagesUrl = process.env.IMAGES_ORIGIN }: {
+  nonce?: string; dev?: boolean; https?: boolean; providers?: Record<keyof typeof PROVIDERS, boolean>; apiPublicUrl?: string; imagesUrl?: string;
 } = {}): string {
   const SIGN_IN = signInHosts(providers);
   const extraConnect = [...realtimeConnect(apiPublicUrl), ...(process.env.CSP_CONNECT_SRC ?? "").split(/[\s,]+/).filter(Boolean)];
@@ -44,7 +54,8 @@ export function buildCsp({ nonce, dev = process.env.NODE_ENV !== "production", h
     "script-src": script,
     // React and chart libraries set style attributes; style injection is far lower risk than script.
     "style-src": ["'self'", "'unsafe-inline'"],
-    "img-src": ["'self'", "data:", "blob:", "https:"],
+    // Any https image, plus the storage origin exactly as configured (it may be http:// on a plain-http deployment).
+    "img-src": ["'self'", "data:", "blob:", "https:", ...imagesOrigin(imagesUrl)],
     "font-src": ["'self'"],
     "connect-src": ["'self'", ...SIGN_IN.connect, "https://tiles.openfreemap.org", ...extraConnect, ...(dev ? ["ws:"] : [])],
     "worker-src": ["'self'", "blob:"], // MapLibre workers

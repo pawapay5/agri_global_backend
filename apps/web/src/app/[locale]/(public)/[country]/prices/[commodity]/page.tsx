@@ -1,4 +1,3 @@
-import { Lock } from "lucide-react";
 import { PageFallback } from "@/components/ui/page-fallback";
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
@@ -8,7 +7,8 @@ import { PriceChart } from "@/components/agri/charts/price-chart";
 import { DataFreshness } from "@/components/agri/data-freshness";
 import { alternates, breadcrumbs, JsonLd } from "@/components/seo/json-ld";
 import { Change } from "@/components/price/change";
-import { buttonVariants, Card, CardTitle, Skeleton } from "@/components/ui/primitives";
+import { ForecastPrompt } from "@/components/shell/signed-in";
+import { Card, CardTitle, Skeleton } from "@/components/ui/primitives";
 import { Link } from "@/i18n/navigation";
 import { codeOf, findCommodity, getHistory, getLatest, getSeasonal, liveData, slugOf } from "@/lib/api/public";
 import { countrySlug, packCommodity, packCountries, packCountry } from "@/lib/countries";
@@ -81,9 +81,8 @@ async function LiveSection({ cc, slug, locale, countryName, commodityName }: { c
         <div className="space-y-6">
           {seasonal?.insight ? <Card className="bg-info"><CardTitle>{t("seasonal")}</CardTitle><p className="mt-2 text-sm">{seasonal.insight}</p></Card> : null}
           <Card className="space-y-3">
-            <Lock aria-hidden className="size-6 text-forecast" />
-            <p className="text-sm">{t("forecastLocked")}</p>
-            <Link href={`/login?next=${encodeURIComponent(`/${locale}/app/forecast/${commodity.id}`)}`} className={buttonVariants({ size: "sm" })}>{tn("signIn")}</Link>
+            <ForecastPrompt commodityId={commodity.id} locale={locale} lockedText={t("forecastLocked")} signInLabel={tn("signIn")}
+              openText={t("forecastOpen")} openLabel={t("openForecast")} />
           </Card>
         </div>
       </div>

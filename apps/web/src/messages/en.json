@@ -92,7 +92,9 @@
     "forecastLocked": "Forecasts are available to signed-in users.",
     "unavailable": "Live data is temporarily unavailable.",
     "commodity": "Commodity",
-    "marketsReporting": "Markets reporting"
+    "marketsReporting": "Markets reporting",
+    "forecastOpen": "You’re signed in: see where this crop’s price is likely to go, market by market.",
+    "openForecast": "Open forecast"
   },
   "auth": {
     "loginTitle": "Welcome back!",
@@ -620,7 +622,8 @@
     "listingUnavailable": "This listing is no longer available.",
     "perUnit": "per {unit}",
     "viewListing": "View listing",
-    "responds": "Usually replies in {mins} min"
+    "responds": "Usually replies in {mins} min",
+    "orderNow": "Order now"
   },
   "dash": {
     "updated": "Prices updated {time}",
