@@ -727,6 +727,17 @@ paths:
         - $ref: "#/components/parameters/Limit"
       responses:
         "200": { description: Queue, content: { application/json: { schema: { $ref: "#/components/schemas/ReviewQueuePage" } } } }
+  /v1/admin/prices/review-all:
+    post:
+      tags: [admin-prices]
+      operationId: admin_prices_review_all
+      summary: "Approve every observation waiting in a queue (pending or flagged), optionally for one country. Only rows created at or before `before` are approved, so nothing that arrived after the reviewer loaded the queue slips through. Up to 5,000 per call; `remaining` says how many are left."
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: "#/components/schemas/BulkApprove" } } }
+      responses:
+        "200": { description: Approved, content: { application/json: { schema: { $ref: "#/components/schemas/BulkApproveResult" } } } }
+        "422": { $ref: "#/components/responses/Problem" }
   /v1/admin/prices/{id}/review:
     post:
       tags: [admin-prices]
@@ -2932,6 +2943,19 @@ components:
       properties:
         data: { type: array, items: { $ref: "#/components/schemas/ReviewQueueItem" } }
         nextCursor: { type: [string, "null"] }
+    BulkApprove:
+      type: object
+      required: [status, before]
+      properties:
+        status: { type: string, enum: [pending, flagged] }
+        country: { type: string, pattern: "^[A-Z]{2}$" }
+        before: { type: string, format: date-time }
+    BulkApproveResult:
+      type: object
+      required: [approved, remaining]
+      properties:
+        approved: { type: integer }
+        remaining: { type: integer }
     ReviewDecision:
       type: object
       required: [action]
