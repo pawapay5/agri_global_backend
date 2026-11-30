@@ -1606,6 +1606,14 @@ paths:
         "200": { description: USSD response, content: { text/plain: { schema: { type: string } } } }
 
   # ───────────────────────────── messaging ─────────────────────────────
+  /v1/realtime/ticket:
+    post:
+      tags: [messaging]
+      operationId: messaging_realtime_ticket
+      summary: "One-time ticket for the realtime socket (Socket.IO namespace /v1/realtime, sent as auth.ticket). Valid for 60 seconds and usable once, so the browser never holds the access token. Request a new one for each connection attempt."
+      responses:
+        "200": { description: Ticket, content: { application/json: { schema: { $ref: "#/components/schemas/RealtimeTicket" } } } }
+        "401": { $ref: "#/components/responses/Problem" }
   /v1/conversations:
     get:
       tags: [messaging]
@@ -3692,6 +3700,12 @@ components:
       type: object
       required: [userId]
       properties: { userId: { type: string, format: uuid }, listingId: { type: string, format: uuid }, orderId: { type: string, format: uuid } }
+    RealtimeTicket:
+      type: object
+      required: [ticket, expiresInSeconds]
+      properties:
+        ticket: { type: string }
+        expiresInSeconds: { type: integer }
     Conversation:
       type: object
       properties:

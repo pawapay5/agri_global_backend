@@ -2173,6 +2173,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/realtime/ticket": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** One-time ticket for the realtime socket (Socket.IO namespace /v1/realtime, sent as auth.ticket). Valid for 60 seconds and usable once, so the browser never holds the access token. Request a new one for each connection attempt. */
+        post: operations["messaging_realtime_ticket"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/conversations": {
         parameters: {
             query?: never;
@@ -4775,6 +4792,10 @@ export interface components {
             listingId?: string;
             /** Format: uuid */
             orderId?: string;
+        };
+        RealtimeTicket: {
+            ticket: string;
+            expiresInSeconds: number;
         };
         Conversation: {
             /** Format: uuid */
@@ -9791,6 +9812,27 @@ export interface operations {
                     "text/plain": string;
                 };
             };
+        };
+    };
+    messaging_realtime_ticket: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Ticket */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RealtimeTicket"];
+                };
+            };
+            401: components["responses"]["Problem"];
         };
     };
     messaging_conversations_list: {

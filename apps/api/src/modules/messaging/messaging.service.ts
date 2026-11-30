@@ -18,10 +18,13 @@ const WARNING = "Stay safe: never pay outside AgriPrice and never share codes or
 
 /** Hook used by the gateway to fan out events (set at gateway init). */
 export type Emitter = (room: string, event: string, data: unknown) => void;
+/** Hook used by the gateway to add users' open sockets to a conversation room (set at gateway init). */
+export type Joiner = (userIds: string[], conversationId: string) => void;
 
 @Injectable()
 export class MessagingService {
   emit: Emitter = () => undefined;
+  join: Joiner = () => undefined;
   constructor(
     private readonly sql: Sql, @Inject(REDIS) private readonly redis: Redis, private readonly queue: QueueService,
     private readonly market: MarketplaceService, private readonly media: MediaService,
@@ -76,6 +79,9 @@ export class MessagingService {
         await c.query(`INSERT INTO conversation_members (conversation_id, user_id) VALUES ($1,$2),($1,$3)`, [conv.id, user.id, d.userId]);
         return conv.id;
       });
+      // Both people get this conversation's live events from now on, and the other person's list updates.
+      this.join([user.id, d.userId], id);
+      this.emit(`user:${d.userId}`, "conversation:new", { conversationId: id });
     }
     return this.conversation(user, id);
   }

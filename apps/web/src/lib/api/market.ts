@@ -1,5 +1,7 @@
 "use client";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { newId } from "@/lib/ids";
+import { useRealtime } from "@/lib/realtime";
 import { api, ApiError, idempotencyKey, unwrap, type S } from "./browser";
 
 /**
@@ -8,7 +10,7 @@ import { api, ApiError, idempotencyKey, unwrap, type S } from "./browser";
  */
 
 const visible = () => typeof document === "undefined" || document.visibilityState === "visible";
-/** Poll only while the tab is visible (no realtime socket yet; see the messages feature). */
+/** Poll only while the tab is visible (messages also arrive live over the realtime socket). */
 const pollWhileVisible = (ms: number) => () => (visible() ? ms : false);
 
 /** Multipart upload through the BFF: the browser sets the boundary; CSRF is added by the client middleware. */
@@ -20,19 +22,24 @@ function form(fields: Record<string, string | Blob | undefined>) {
 const asForm = { bodySerializer: (b: unknown) => b as FormData };
 
 // ── Messages ──
-export const useConversations = () =>
-  useInfiniteQuery({
+export const useConversations = () => {
+  // Live updates come over the socket; polling is only the fallback (slow while connected).
+  const { connected } = useRealtime();
+  return useInfiniteQuery({
     queryKey: ["conversations"] as const,
     queryFn: ({ pageParam }) => unwrap(api.GET("/v1/conversations", { params: { query: { cursor: pageParam || undefined, limit: 30 } } })),
-    initialPageParam: "", getNextPageParam: (p) => p.nextCursor ?? undefined, refetchInterval: pollWhileVisible(15_000),
+    initialPageParam: "", getNextPageParam: (p) => p.nextCursor ?? undefined, refetchInterval: pollWhileVisible(connected ? 120_000 : 15_000),
   });
+};
 
-export const useMessages = (id: string) =>
-  useInfiniteQuery({
+export const useMessages = (id: string) => {
+  const { connected } = useRealtime();
+  return useInfiniteQuery({
     queryKey: ["conversations", id, "messages"] as const,
     queryFn: ({ pageParam }) => unwrap(api.GET("/v1/conversations/{id}/messages", { params: { path: { id }, query: { cursor: pageParam || undefined, limit: 40 } } })),
-    initialPageParam: "", getNextPageParam: (p) => p.nextCursor ?? undefined, refetchInterval: pollWhileVisible(4_000), enabled: Boolean(id),
+    initialPageParam: "", getNextPageParam: (p) => p.nextCursor ?? undefined, refetchInterval: pollWhileVisible(connected ? 60_000 : 4_000), enabled: Boolean(id),
   });
+};
 
 export function useSendMessage(id: string) {
   const qc = useQueryClient();
@@ -45,7 +52,7 @@ export function useSendMessage(id: string) {
 export function useSendImage(id: string) {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (file: File) => unwrap(api.POST("/v1/conversations/{id}/images", { params: { path: { id } }, body: form({ file, clientId: crypto.randomUUID() }) as never, ...asForm })),
+    mutationFn: (file: File) => unwrap(api.POST("/v1/conversations/{id}/images", { params: { path: { id } }, body: form({ file, clientId: newId() }) as never, ...asForm })),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["conversations", id, "messages"] }),
   });
 }

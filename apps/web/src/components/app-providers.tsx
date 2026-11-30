@@ -4,8 +4,10 @@ import { NuqsAdapter } from "nuqs/adapters/next/app";
 import { useState, type ReactNode } from "react";
 import { FeedbackProvider } from "@/components/feedback/feedback";
 import { ApiError } from "@/lib/api/browser";
+import { RealtimeProvider } from "@/lib/realtime";
 
-export function AppProviders({ children }: { children: ReactNode }) {
+/** `realtime`: open the live messaging socket (signed-in app area only). */
+export function AppProviders({ children, realtime = false }: { children: ReactNode; realtime?: boolean }) {
   const [client] = useState(() => new QueryClient({
     defaultOptions: {
       queries: {
@@ -18,7 +20,7 @@ export function AppProviders({ children }: { children: ReactNode }) {
   }));
   return (
     <QueryClientProvider client={client}>
-      <NuqsAdapter><FeedbackProvider>{children}</FeedbackProvider></NuqsAdapter>
+      <NuqsAdapter><FeedbackProvider>{realtime ? <RealtimeProvider>{children}</RealtimeProvider> : children}</FeedbackProvider></NuqsAdapter>
     </QueryClientProvider>
   );
 }

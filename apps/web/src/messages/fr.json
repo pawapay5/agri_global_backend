@@ -939,7 +939,8 @@
     "unblocked": "{name} est débloqué.",
     "safety": "Gardez les paiements dans AgriPrice. Payer en dehors de l’app signifie que votre argent n’est pas protégé jusqu’à la livraison.",
     "back": "Toutes les conversations",
-    "noMessages": "Aucun message. Dites bonjour."
+    "noMessages": "Aucun message. Dites bonjour.",
+    "typing": "écrit…"
   },
   "rpt": {
     "title": "Signaler ce {what}",

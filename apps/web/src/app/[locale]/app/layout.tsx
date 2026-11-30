@@ -13,5 +13,5 @@ export const instant = false;
  */
 export default async function AppLayout({ children }: LayoutProps<"/[locale]/app">) {
   await connection();
-  return <AppProviders>{children}</AppProviders>;
+  return <AppProviders realtime>{children}</AppProviders>;
 }

@@ -8,3 +8,19 @@ onlyBuiltDependencies:
   - argon2
   - esbuild
   - "@nestjs/core"
+# These Nest packages use rxjs at runtime without declaring it, so they relied on whichever rxjs pnpm happened to
+# hoist. Another tool in the workspace pulls in rxjs 6, and when that one was hoisted file uploads failed with
+# "(0, rxjs_1.catchError) is not a function". Declaring it as a peer links each to the app's own rxjs 7.
+packageExtensions:
+  "@nestjs/platform-express":
+    peerDependencies:
+      rxjs: ^7.1.0
+  "@nestjs/testing":
+    peerDependencies:
+      rxjs: ^7.1.0
+  "@nestjs/swagger":
+    peerDependencies:
+      rxjs: ^7.1.0
+  "@nestjs/throttler":
+    peerDependencies:
+      rxjs: ^7.1.0
