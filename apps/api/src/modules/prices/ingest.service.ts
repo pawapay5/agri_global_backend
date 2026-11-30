@@ -14,6 +14,7 @@ import { QueueService } from "../../common/queue/queues";
 import { REDIS } from "../../common/redis/redis.module";
 import { StorageService } from "../../common/storage/storage.service";
 import { decideStatus, robustZ, Source, validateObservation } from "./price.logic";
+import { requestRetrain } from "../forecasts/retrain-request";
 
 export interface RawObservation {
   commodityId: string; varietyId?: string | null; marketId: string; priceType: string; amount: string; currency: string; unit: string;
@@ -262,6 +263,8 @@ export class PriceIngestService {
         // Backfills older than the CAGG refresh window need an explicit refresh.
         await this.queue.refreshAggregates({ from: from.toISOString(), to: to.toISOString() });
       }
+      // New approved history: forecasts are retrained shortly, not only at the nightly run.
+      if (!dryRun && accepted > 0) await requestRetrain(this.sql, [country], `import ${batchId}`, (err) => this.log.error({ err }, "retrain request failed"));
       if (dryRun) await this.storage.remove(this.storage.cfg.s3.reportsBucket, b.object_key).catch(() => undefined);
       await this.audit.record({ actorId: b.uploaded_by, action: "price.import", entity: "price_import_batch", entityId: batchId, data: { total: rows.length, accepted, flagged, rejected, dryRun } });
     } catch (e) {

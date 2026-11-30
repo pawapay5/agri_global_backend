@@ -12,6 +12,7 @@ import { Cache } from "../../common/redis/redis.module";
 import { GeoRepository } from "../geo/geo.repository";
 import { GeoService } from "../geo/geo.service";
 import { PriceIngestService } from "./ingest.service";
+import { requestRetrain } from "../forecasts/retrain-request";
 import { RANGE_DAYS, seriesStats } from "./price.logic";
 
 /** Converts (perKgLocal, perKgUsd) → display. Same-currency uses local; otherwise historical USD × today's USD→target. */
@@ -138,14 +139,14 @@ export class PricesService {
     const reason = d.reason?.trim() || null;
     if (d.action === "reject" && !reason) throw AppError.unprocessable("reason_required", "Give a reason for rejecting these prices");
     const status = d.action === "approve" ? "approved" : "rejected";
-    const rows = await this.sql.many<{ commodity_id: string; market_id: string; price_type: string; observed_at: Date }>(
+    const rows = await this.sql.many<{ commodity_id: string; market_id: string; price_type: string; observed_at: Date; country_iso2: string }>(
       `UPDATE price_observations o SET status = $6, reviewed_by = $3, reviewed_at = now(), review_reason = $7
        WHERE (o.id, o.observed_at) IN (
          SELECT id, observed_at FROM price_observations
          WHERE status = $1 AND ($2::char(2) IS NULL OR country_iso2 = $2) AND created_at <= $4
          ORDER BY created_at, id LIMIT $5)
          AND o.status = $1
-       RETURNING o.commodity_id, o.market_id, o.price_type, o.observed_at`,
+       RETURNING o.commodity_id, o.market_id, o.price_type, o.observed_at, o.country_iso2`,
       [d.status, country, user.id, before.toISOString(), REVIEW_ALL_MAX, status, reason ?? 'Approved with "approve all"']);
     if (rows.length && status === "rejected") {
       // Rejected prices never reached charts or alerts: nothing to refresh.
@@ -161,6 +162,8 @@ export class PricesService {
       if (Date.now() - from > 100 * 86_400_000) await this.queue.refreshAggregates({ from: new Date(from).toISOString(), to: new Date(to + 86_400_000).toISOString() });
       await this.audit.record({ actorId: user.id, action: "price.review.approve_all", entity: "price_observation",
         data: { status: d.status, country, before: before.toISOString(), reviewed: rows.length } }, client);
+      // New approved history: forecasts are retrained shortly, not only at the nightly run.
+      await requestRetrain(this.sql, rows.map((r) => r.country_iso2), "approve all");
     }
     const left = await this.sql.one<{ n: number }>(
       `SELECT count(*)::int AS n FROM price_observations WHERE status = $1 AND ($2::char(2) IS NULL OR country_iso2 = $2) AND created_at <= $3`,
