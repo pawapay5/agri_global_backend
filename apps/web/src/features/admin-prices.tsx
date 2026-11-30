@@ -1,5 +1,5 @@
 "use client";
-import { AlertTriangle, Check, CheckCircle2, ClipboardCheck, Clock, FileUp, Flag, X, XCircle } from "lucide-react";
+import { AlertTriangle, Check, CheckCheck, CheckCircle2, ClipboardCheck, Clock, FileUp, Flag, X, XCircle } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { useState } from "react";
@@ -11,7 +11,7 @@ import { useFeedback, useProblemMessage } from "@/components/feedback/feedback";
 import { Badge, Button, Card, CardTitle, FieldError, Input, Label, Skeleton } from "@/components/ui/primitives";
 import { Link } from "@/i18n/navigation";
 import type { S } from "@/lib/api/browser";
-import { field, useAdminStats, useAuditLog, useCountries, useImportBatch, useImportPrices, useModels, useReviewPrice, useReviewQueue, type Row } from "@/lib/api/admin";
+import { field, useAdminStats, useAuditLog, useCountries, useImportBatch, useImportPrices, useModels, useApproveAll, useReviewPrice, useReviewQueue, type Row } from "@/lib/api/admin";
 import { money, number, relativeTime, shortDate, unitLabel } from "@/lib/format";
 import { cn, pick } from "@/lib/utils";
 
@@ -188,10 +188,31 @@ export function PriceReview() {
   const [f, setF] = useQueryStates({ status: parseAsStringLiteral(STATUSES).withDefault("pending"), country: parseAsString });
   const queue = useReviewQueue(f.country ?? undefined, f.status);
   const items = queue.data?.pages.flatMap((p) => p.data) ?? [];
+  const approveAll = useApproveAll();
+  const fb = useFeedback();
+  const problem = useProblemMessage();
+  const onApproveAll = async () => {
+    const country = f.country ? pick((countries.data ?? []).find((c) => c.iso2 === f.country)?.name, locale) || f.country : t("allCountries");
+    const shown = `${number(items.length, locale)}${queue.hasNextPage ? "+" : ""}`;
+    if (!(await fb.confirm({ title: t("approveAllTitle", { status: t(`st_${f.status}`).toLocaleLowerCase(locale), n: shown }), description: t("approveAllBody", { scope: country }), confirmLabel: t("approveAll") }))) return;
+    // Only what was waiting when this list loaded: anything that arrived since stays for review.
+    const before = new Date(queue.dataUpdatedAt || Date.now()).toISOString();
+    approveAll.mutate({ status: f.status, before, ...(f.country ? { country: f.country } : {}) }, {
+      onSuccess: (r) => r.remaining > 0
+        ? fb.success(t("approvedAllMore", { n: number(r.approved, locale), left: number(r.remaining, locale) }))
+        : fb.success(t("approvedAll", { n: r.approved })),
+      onError: (x) => fb.error(problem(x as never)),
+    });
+  };
   return (
     <div className="space-y-5">
       <h1 className="text-2xl font-bold">{t("review")}</h1>
       <div className="flex flex-wrap items-end gap-3">
+        {items.length ? (
+          <Button className="ms-auto sm:order-last" onClick={() => void onApproveAll()} disabled={approveAll.isPending || queue.isFetching}>
+            <CheckCheck aria-hidden className="size-4" />{approveAll.isPending ? t("approvingAll") : t("approveAll")}
+          </Button>
+        ) : null}
         <RangeTabs size="sm" label={t("status")} value={f.status} onChange={(v) => void setF({ status: v === "pending" ? null : v })} options={STATUSES.map((s) => ({ value: s, label: t(`st_${s}`) }))} />
         <label className="flex flex-col gap-1 text-xs font-medium text-muted-fg">{t("country")}
           <select value={f.country ?? ""} onChange={(e) => void setF({ country: e.target.value || null })} className="h-9 rounded-xl border border-border bg-background px-2 text-sm text-foreground">

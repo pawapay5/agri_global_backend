@@ -870,6 +870,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/prices/review-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve every observation waiting in a queue (pending or flagged), optionally for one country. Only rows created at or before `before` are approved, so nothing that arrived after the reviewer loaded the queue slips through. Up to 5,000 per call; `remaining` says how many are left. */
+        post: operations["admin_prices_review_all"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/prices/{id}/review": {
         parameters: {
             query?: never;
@@ -3891,6 +3908,17 @@ export interface components {
         ReviewQueuePage: {
             data: components["schemas"]["ReviewQueueItem"][];
             nextCursor?: string | null;
+        };
+        BulkApprove: {
+            /** @enum {string} */
+            status: "pending" | "flagged";
+            country?: string;
+            /** Format: date-time */
+            before: string;
+        };
+        BulkApproveResult: {
+            approved: number;
+            remaining: number;
         };
         ReviewDecision: {
             /** @enum {string} */
@@ -7402,6 +7430,31 @@ export interface operations {
                     "application/json": components["schemas"]["ReviewQueuePage"];
                 };
             };
+        };
+    };
+    admin_prices_review_all: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkApprove"];
+            };
+        };
+        responses: {
+            /** @description Approved */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkApproveResult"];
+                };
+            };
+            422: components["responses"]["Problem"];
         };
     };
     admin_prices_review: {

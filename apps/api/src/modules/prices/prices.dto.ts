@@ -71,6 +71,12 @@ export class ReviewQueueQuery extends PagedQuery {
   @ApiPropertyOptional() @IsOptional() @IsIn(["pending", "flagged"]) status: string = "pending";
 }
 
+export class BulkApproveDto {
+  @ApiProperty({ enum: ["pending", "flagged"] }) @IsIn(["pending", "flagged"]) status: "pending" | "flagged";
+  @ApiPropertyOptional() @IsOptional() @Transform(upperIso) @Matches(/^[A-Z]{2}$/) country?: string;
+  @ApiProperty() @IsDateString() before: string;
+}
+
 export class ReviewDecisionDto {
   @ApiProperty({ enum: ["approve", "reject"] }) @IsIn(["approve", "reject"]) action: "approve" | "reject";
   @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(500) reason?: string;
