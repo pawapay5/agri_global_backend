@@ -11,7 +11,7 @@ from agriprice_ml.features import FEATURES, add_target_encoding, build_features,
 from agriprice_ml.model import (beats_baseline, confidence_label, enforce_monotone, fit_all, global_metrics, guardrails, insight_key, model_card,
                                 rolling_origin_cv, seasonal_naive, series_metrics, top_contributions)
 from agriprice_ml.store import regularise
-from agriprice_ml.train import predict_series
+from agriprice_ml.train import predict_series, withheld_series
 
 WEEKS = pd.date_range("2023-01-02", periods=130, freq="W-MON")
 
@@ -128,6 +128,30 @@ def test_cv_predict_and_guardrails_end_to_end(panel):
             assert h["mape"] is None or h["mape"] <= 25
     card = model_card(version="v", country="GH", panel=full, metrics=gm, promoted=True, n_forecasts=len(out), n_suppressed=2)
     assert card["guardrails"]["minHistoryWeeks"] == 26 and card["evaluation"]["mape_h1"] == gm["mape_h1"]
+
+
+def test_thirty_weeks_cannot_be_backtested_so_nothing_is_promoted():
+    """The case behind 'No forecast has been produced': ~30 weeks is past the 26-week display minimum, but the
+    rolling-origin backtest needs 52 training weeks plus the horizon, so there are no metrics and no promotion."""
+    p = pd.DataFrame([r for i in range(6) for r in _series(i, WEEKS[-30:], 6.7, -1.6)])
+    f = build_features(p)
+    gm = global_metrics(rolling_origin_cv(f))
+    assert not any(k.startswith("mape_h") for k in gm)
+    assert not beats_baseline(gm)
+
+
+def test_withheld_series_explains_why_per_series():
+    p = pd.DataFrame([r for i in range(3) for r in _series(i, WEEKS[-30:], 6.7, -1.6)]
+                     + _series(9, WEEKS[-20:], 5.6, -0.2) + _series(8, WEEKS[-30:], 5.1, -1.2, end_offset=6))
+    out = {o["market_id"]: o for o in withheld_series(build_features(p), "model_not_validated", as_of=WEEKS[-1] + pd.Timedelta(days=2))}
+    assert set(out) == {"mkt0", "mkt1", "mkt2", "mkt9", "mkt8"}
+    for o in out.values():
+        assert o["status"] == "insufficient_data" and o["horizons"] == []
+        assert "model_not_validated" in o["suppression"]["run"]
+        assert o["latest"] > 0 and o["as_of"] is not None
+    assert out["mkt0"]["suppression"]["run"] == ["model_not_validated"] and out["mkt0"]["history_weeks"] == 30
+    assert "insufficient_history" in out["mkt9"]["suppression"]["run"]   # its own guardrails still listed
+    assert "stale_data" in out["mkt8"]["suppression"]["run"]
 
 
 def _jwt(payload: dict, secret: str) -> str:

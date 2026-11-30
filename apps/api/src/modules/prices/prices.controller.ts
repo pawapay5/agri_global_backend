@@ -7,7 +7,7 @@ import { Client, ClientMeta } from "../../common/http/request-context";
 import { Display, DisplayHints } from "../../common/money/money.service";
 import { PriceIngestService } from "./ingest.service";
 import {
-  BulkApproveDto, CompareQuery, CountryRequired, HistoryQuery, ImportDto, LatestQuery, PriceSubmissionDto, RegionalQuery, ReviewDecisionDto, ReviewQueueQuery, TrendingQuery,
+  BulkReviewDto, CompareQuery, CountryRequired, HistoryQuery, ImportDto, LatestQuery, PriceSubmissionDto, RegionalQuery, ReviewDecisionDto, ReviewQueueQuery, TrendingQuery,
 } from "./prices.dto";
 import { PricesService } from "./prices.service";
 
@@ -68,7 +68,7 @@ export class AdminPricesController {
   queue(@Query() q: ReviewQueueQuery, @CurrentUser() u: AuthUser, @Display() d: DisplayHints) { return this.prices.reviewQueue(q, u, d); }
 
   @Roles("admin", "org_admin") @Post("review-all") @HttpCode(200) @ApiOperation({ operationId: "admin_prices_review_all" })
-  reviewAll(@Body() dto: BulkApproveDto, @CurrentUser() u: AuthUser, @Client() c: ClientMeta) { return this.prices.approveAll(dto, u, c); }
+  reviewAll(@Body() dto: BulkReviewDto, @CurrentUser() u: AuthUser, @Client() c: ClientMeta) { return this.prices.reviewAll(dto, u, c); }
 
   @Roles("admin", "org_admin") @Post(":id/review") @HttpCode(200) @ApiOperation({ operationId: "admin_prices_review" })
   review(@Param("id", ParseUUIDPipe) id: string, @Body() dto: ReviewDecisionDto, @CurrentUser() u: AuthUser, @Display() d: DisplayHints, @Client() c: ClientMeta) {

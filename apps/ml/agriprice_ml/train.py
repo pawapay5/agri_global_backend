@@ -76,6 +76,27 @@ def predict_series(feat: pd.DataFrame, models, metrics: pd.DataFrame, as_of: pd.
     return out
 
 
+def withheld_series(feat: pd.DataFrame, reason: str, as_of: pd.Timestamp | None = None) -> list[dict]:
+    """One 'insufficient_data' record per series when no model can serve forecasts (e.g. the first run, before any model
+    has been validated), so the app says why instead of 'no forecast has been produced'."""
+    as_of = as_of or pd.Timestamp(datetime.now(timezone.utc).date())
+    latest = feat.sort_values("week").groupby("series_id").tail(1)
+    history = feat.dropna(subset=["price"]).groupby("series_id")["week"].count()
+    out = []
+    for r in latest.itertuples(index=False):
+        row = r._asdict()
+        sid = row["series_id"]
+        kind, ref, commodity_id, price_type = sid.split(":")
+        last_obs = pd.Timestamp(row["last_obs"]).tz_localize(None) if row.get("last_obs") is not None else pd.Timestamp(row["week"])
+        run_r, _ = guardrails(int(history.get(sid, 0)), last_obs.normalize(), as_of, {})
+        out.append({
+            "commodity_id": commodity_id, "market_id": ref if kind == "m" else None, "region_id": ref if kind == "r" else None, "price_type": price_type,
+            "as_of": pd.Timestamp(row["week"]).date(), "latest": round(float(row["price"]), 6), "horizons": [], "status": "insufficient_data",
+            "suppression": {"run": sorted(set(run_r) | {reason})}, "history_weeks": int(history.get(sid, 0)), "last_observed": last_obs.date(),
+        })
+    return out
+
+
 def run(country: str, promote: str = "auto", dsn: str | None = None, notify: bool = True) -> dict:
     dsn = dsn or os.environ.get("DATABASE_URL", "postgresql://agriprice:agriprice@localhost:5432/agriprice")
     with psycopg.connect(dsn) as conn:
@@ -96,13 +117,19 @@ def run(country: str, promote: str = "auto", dsn: str | None = None, notify: boo
         save_models(version, models)
         prod = production_version(conn, country)
         serving = models if do_promote else (load_models(prod) if prod else None)
-        forecasts = predict_series(feat, serving, per_series) if serving else []
+        if serving:
+            forecasts = predict_series(feat, serving, per_series)
+        else:
+            # No production model yet and this one can't be promoted: record why, per series. Without a backtest
+            # (under ~52 weeks + horizon of history) the model can't be checked, so nothing is published.
+            validated = any(k.startswith("mape_h") for k in metrics)
+            forecasts = withheld_series(feat, "model_below_baseline" if validated else "model_not_validated")
         n_supp = sum(1 for f in forecasts if f["status"] != "available")
         card = model_card(version=version, country=country, panel=panel, metrics=metrics, promoted=do_promote, n_forecasts=len(forecasts), n_suppressed=n_supp)
         params = {"lgb": LGB_PARAMS, "xgb": {k: v for k, v in XGB_PARAMS.items() if k != "enable_categorical"}, "horizon_weeks": HORIZON_WEEKS}
         run_id = _mlflow(version, params, metrics, card, country)
         mv = save_run(conn, country=country, currency=currency, version=version, mlflow_run_id=run_id, features=FEATURES, params=params, metrics=metrics,
-                      per_series=per_series, forecasts=forecasts, promote=do_promote, card=card, write_forecasts=bool(serving))
+                      per_series=per_series, forecasts=forecasts, promote=do_promote, card=card, write_forecasts=True)
         log.info("%s: model %s promoted=%s beats_baseline=%s forecasts=%d suppressed=%d", country, version, do_promote, candidate_ok, len(forecasts), n_supp)
     if notify and serving:
         _notify(country, version if do_promote else prod, len(forecasts))

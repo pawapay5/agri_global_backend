@@ -566,7 +566,15 @@
     "insufficient": "Données insuffisantes pour une prévision fiable",
     "why": "Pourquoi cette prévision ?",
     "confidence": "Confiance",
-    "horizon": "{months} mois"
+    "horizon": "{months} mois",
+    "reasons": {
+      "no_forecast": "Aucune prévision n’a encore été produite pour cette série.",
+      "insufficient_history": "Moins de 26 semaines d’historique de prix.",
+      "stale_data": "Aucun nouveau prix au cours des 21 derniers jours.",
+      "backtest_mape_above_25": "Les prévisions passées pour cette série n’étaient pas assez précises.",
+      "model_not_validated": "Le modèle a besoin d’environ un an d’historique de prix avant que ses prévisions puissent être comparées à la réalité. D’ici là, aucune n’est publiée.",
+      "model_below_baseline": "Le modèle n’est pas encore plus précis qu’une simple estimation « comme l’an dernier » : aucune prévision n’est publiée."
+    }
   },
   "mkt": {
     "compare": "Comparer",
@@ -1704,6 +1712,13 @@
     "approveAllBody": "Tous les prix en attente dans cette liste ({scope}) seront approuvés, y compris ceux qui ne sont pas encore affichés. Ils apparaîtront dans les graphiques, les prévisions et les alertes. Les prix arrivés après l'ouverture de cette page restent à examiner. Cette action est consignée dans le journal d'audit.",
     "approvedAll": "{n, plural, one {# prix approuvé.} other {# prix approuvés.}}",
     "approvedAllMore": "{n} approuvés. {left} encore en attente ; sélectionnez à nouveau Tout approuver pour continuer.",
+    "rejectAll": "Tout rejeter",
+    "rejectingAll": "Rejet…",
+    "rejectAllReason": "Motif du rejet de l'ensemble",
+    "rejectAllTitle": "Rejeter les {n} prix ({status}) ?",
+    "rejectAllBody": "Tous les prix en attente dans cette liste ({scope}) seront rejetés, y compris ceux qui ne sont pas encore affichés, avec le motif « {reason} ». Ils n'apparaîtront pas dans les graphiques, les prévisions ni les alertes. Les prix arrivés après l'ouverture de cette page restent à examiner. Cette action est consignée dans le journal d'audit.",
+    "rejectedAll": "{n, plural, one {# prix rejeté.} other {# prix rejetés.}}",
+    "rejectedAllMore": "{n} rejetés. {left} encore en attente ; sélectionnez à nouveau Tout rejeter pour continuer.",
     "rejected": "Rejeté.",
     "flags": "Alertes",
     "importIntro": "Envoyez un CSV de relevés de prix. Vérifiez-le d’abord ; rien n’est enregistré avant l’import.",

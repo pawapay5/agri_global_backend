@@ -731,12 +731,12 @@ paths:
     post:
       tags: [admin-prices]
       operationId: admin_prices_review_all
-      summary: "Approve every observation waiting in a queue (pending or flagged), optionally for one country. Only rows created at or before `before` are approved, so nothing that arrived after the reviewer loaded the queue slips through. Up to 5,000 per call; `remaining` says how many are left."
+      summary: "Approve or reject every observation waiting in a queue (pending or flagged), optionally for one country. Only rows created at or before `before` are decided, so nothing that arrived after the reviewer loaded the queue slips through. Rejecting needs a reason. Up to 5,000 per call; `remaining` says how many are left."
       requestBody:
         required: true
-        content: { application/json: { schema: { $ref: "#/components/schemas/BulkApprove" } } }
+        content: { application/json: { schema: { $ref: "#/components/schemas/BulkReview" } } }
       responses:
-        "200": { description: Approved, content: { application/json: { schema: { $ref: "#/components/schemas/BulkApproveResult" } } } }
+        "200": { description: Reviewed, content: { application/json: { schema: { $ref: "#/components/schemas/BulkReviewResult" } } } }
         "422": { $ref: "#/components/responses/Problem" }
   /v1/admin/prices/{id}/review:
     post:
@@ -2943,18 +2943,20 @@ components:
       properties:
         data: { type: array, items: { $ref: "#/components/schemas/ReviewQueueItem" } }
         nextCursor: { type: [string, "null"] }
-    BulkApprove:
+    BulkReview:
       type: object
-      required: [status, before]
+      required: [action, status, before]
       properties:
+        action: { type: string, enum: [approve, reject] }
         status: { type: string, enum: [pending, flagged] }
         country: { type: string, pattern: "^[A-Z]{2}$" }
         before: { type: string, format: date-time }
-    BulkApproveResult:
+        reason: { type: string, maxLength: 500, description: "Required to reject" }
+    BulkReviewResult:
       type: object
-      required: [approved, remaining]
+      required: [reviewed, remaining]
       properties:
-        approved: { type: integer }
+        reviewed: { type: integer }
         remaining: { type: integer }
     ReviewDecision:
       type: object
@@ -3094,7 +3096,7 @@ components:
       required: [status, commodityId, priceType, horizons]
       properties:
         status: { type: string, enum: [available, insufficient_data], description: "insufficient_data is returned instead of a forecast when guardrails fail" }
-        reasons: { type: array, items: { type: string, enum: [no_forecast, insufficient_history, stale_data, backtest_mape_above_25] } }
+        reasons: { type: array, items: { type: string, enum: [no_forecast, insufficient_history, stale_data, backtest_mape_above_25, model_not_validated, model_below_baseline] } }
         historyWeeks: { type: ["null", integer] }
         lastObservedAt: { type: ["null", string], format: date }
         id: { type: [string, "null"], format: uuid }

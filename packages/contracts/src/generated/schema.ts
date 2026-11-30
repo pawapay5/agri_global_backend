@@ -879,7 +879,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Approve every observation waiting in a queue (pending or flagged), optionally for one country. Only rows created at or before `before` are approved, so nothing that arrived after the reviewer loaded the queue slips through. Up to 5,000 per call; `remaining` says how many are left. */
+        /** Approve or reject every observation waiting in a queue (pending or flagged), optionally for one country. Only rows created at or before `before` are decided, so nothing that arrived after the reviewer loaded the queue slips through. Rejecting needs a reason. Up to 5,000 per call; `remaining` says how many are left. */
         post: operations["admin_prices_review_all"];
         delete?: never;
         options?: never;
@@ -3909,15 +3909,19 @@ export interface components {
             data: components["schemas"]["ReviewQueueItem"][];
             nextCursor?: string | null;
         };
-        BulkApprove: {
+        BulkReview: {
+            /** @enum {string} */
+            action: "approve" | "reject";
             /** @enum {string} */
             status: "pending" | "flagged";
             country?: string;
             /** Format: date-time */
             before: string;
+            /** @description Required to reject */
+            reason?: string;
         };
-        BulkApproveResult: {
-            approved: number;
+        BulkReviewResult: {
+            reviewed: number;
             remaining: number;
         };
         ReviewDecision: {
@@ -4072,7 +4076,7 @@ export interface components {
              * @enum {string}
              */
             status: "available" | "insufficient_data";
-            reasons?: ("no_forecast" | "insufficient_history" | "stale_data" | "backtest_mape_above_25")[];
+            reasons?: ("no_forecast" | "insufficient_history" | "stale_data" | "backtest_mape_above_25" | "model_not_validated" | "model_below_baseline")[];
             historyWeeks?: null | number;
             /** Format: date */
             lastObservedAt?: null | string;
@@ -7441,17 +7445,17 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["BulkApprove"];
+                "application/json": components["schemas"]["BulkReview"];
             };
         };
         responses: {
-            /** @description Approved */
+            /** @description Reviewed */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BulkApproveResult"];
+                    "application/json": components["schemas"]["BulkReviewResult"];
                 };
             };
             422: components["responses"]["Problem"];
