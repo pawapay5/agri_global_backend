@@ -49,12 +49,17 @@ export class PriceIngestService {
     // Normalise. Prices observed in a foreign currency are converted to local through USD.
     const kgPerUnit = await this.money.kgPerUnit(o.commodityId, o.unit, market.country_iso2);
     const perKgObserved = D(o.amount).div(kgPerUnit);
-    const localToUsd = await this.money.rate(market.currency, "USD", o.observedAt);
-    if (!localToUsd) throw AppError.unprocessable("fx_missing", `No ${market.currency}→USD rate on or before ${o.observedAt.toISOString().slice(0, 10)}`);
+    // The local price is what charts and forecasts use; the USD copy needs a rate. Historical rows older than the FX
+    // history use the nearest later rate, flagged so the USD figure is known to be approximate.
+    const fxFlags: string[] = [];
+    const localToUsd = await this.money.rateNearest(market.currency, "USD", o.observedAt);
+    if (!localToUsd) throw AppError.unprocessable("fx_missing", fxMissing(market.currency));
+    if (localToUsd.approximate) fxFlags.push("fx_nearest_rate");
     let perKgLocal = perKgObserved;
     if (o.currency !== market.currency) {
-      const obsToUsd = o.currency === "USD" ? { rate: "1" } : await this.money.rate(o.currency, "USD", o.observedAt);
-      if (!obsToUsd) throw AppError.unprocessable("fx_missing", `No ${o.currency}→USD rate`);
+      const obsToUsd = o.currency === "USD" ? { rate: "1", approximate: false } : await this.money.rateNearest(o.currency, "USD", o.observedAt);
+      if (!obsToUsd) throw AppError.unprocessable("fx_missing", fxMissing(o.currency));
+      if (obsToUsd.approximate && !fxFlags.length) fxFlags.push("fx_nearest_rate");
       perKgLocal = perKgObserved.mul(obsToUsd.rate).div(localToUsd.rate);
     }
     const perKgUsd = perKgLocal.mul(localToUsd.rate);
@@ -93,7 +98,7 @@ export class PriceIngestService {
        RETURNING id, status, flags, outlier_score, true AS inserted`,
       [o.observedAt, o.commodityId, o.varietyId ?? null, o.marketId, market.country_iso2, market.region_id, o.priceType, o.amount, o.currency, o.unit,
         kgPerUnit, perKgLocal.toDecimalPlaces(6).toString(), perKgUsd.toDecimalPlaces(6).toString(), localToUsd.id, o.quality ?? null, o.source,
-        o.sourceId ?? null, o.sourceRef ?? null, o.submittedBy ?? null, o.importBatchId ?? null, decision.status, zStored, decision.flags,
+        o.sourceId ?? null, o.sourceRef ?? null, o.submittedBy ?? null, o.importBatchId ?? null, decision.status, zStored, [...decision.flags, ...fxFlags],
         o.lat ?? null, o.lng ?? null, o.note ?? null, o.idempotencyKey ?? null]);
 
     if (!inserted.length) {
@@ -176,6 +181,10 @@ export class PriceIngestService {
     try {
       const rows = this.parseCsv(await this.storage.get(this.storage.cfg.s3.reportsBucket, b.object_key));
       const country = b.country_iso2, sourceId = b.source_id ?? undefined, dryRun = b.dry_run;
+      // No exchange rate at all for the market currency: every row would fail the same way, so stop with one message.
+      const fx = await this.sql.one<{ currency: string; has: boolean }>(
+        `SELECT c.currency, EXISTS (SELECT 1 FROM fx_rates f WHERE f.base = c.currency AND f.quote = 'USD') AS has FROM countries c WHERE c.iso2 = $1`, [country]);
+      if (fx && !fx.has && fx.currency !== "USD") throw AppError.unprocessable("fx_missing", fxMissing(fx.currency));
       const markets = new Map((await this.sql.many<{ code: string; id: string }>(`SELECT code, id FROM markets WHERE country_iso2 = $1`, [country])).map((r) => [r.code, r.id]));
       const commodities = new Map((await this.sql.many<{ code: string; id: string }>(`SELECT code, id FROM commodities`)).map((r) => [r.code, r.id]));
       const varieties = new Map((await this.sql.many<{ k: string; id: string }>(`SELECT commodity_id || ':' || code AS k, id FROM varieties`)).map((r) => [r.k, r.id]));
@@ -259,3 +268,7 @@ export class PriceImportWorker implements OnApplicationBootstrap, OnModuleDestro
 }
 
 class DryRunRollback extends Error {}
+
+/** Shown when no exchange rate exists at all for a currency (exported for tests). */
+export const fxMissing = (currency: string) =>
+  `No exchange rate for ${currency} has been loaded yet. Run the daily FX job (pipelines: fx-daily) once, then try again.`;
