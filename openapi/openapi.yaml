@@ -122,7 +122,7 @@ paths:
       tags: [auth]
       operationId: auth_register
       security: []
-      summary: Register with email and password. Sends an email verification OTP.
+      summary: "Register with email and password. Sends a 6-digit email verification code and returns status verification_required with no tokens: the account can't sign in until the code is confirmed (POST /v1/auth/otp/verify, purpose verify_email)."
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/RegisterRequest" } } }
@@ -135,7 +135,7 @@ paths:
       tags: [auth]
       operationId: auth_login
       security: []
-      summary: Email + password login. Returns tokens, or an MFA challenge when TOTP is enabled.
+      summary: "Email + password login. Returns tokens, or an MFA challenge when TOTP is enabled. If the email isn't verified yet it returns status verification_required with no tokens and emails a new code."
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/LoginRequest" } } }
@@ -160,7 +160,7 @@ paths:
       tags: [auth]
       operationId: auth_otp_verify
       security: []
-      summary: Verify an OTP (max 5 attempts). For purpose=login this signs the user in, creating the account if needed.
+      summary: "Verify an OTP (max 5 attempts). For purpose=login this signs the user in, creating the account if needed. For purpose=verify_email without a session (a new or unverified account), it marks the email verified and signs the user in."
       requestBody:
         required: true
         content: { application/json: { schema: { $ref: "#/components/schemas/OtpVerifyRequest" } } }
@@ -1044,7 +1044,7 @@ paths:
         - name: provider
           in: path
           required: true
-          schema: { type: string, enum: [africastalking, twilio, postmark, ses, whatsapp] }
+          schema: { type: string, enum: [africastalking, postmark, ses, whatsapp] }
       requestBody:
         required: true
         content:
@@ -1589,7 +1589,7 @@ paths:
       operationId: sms_inbound
       security: []
       summary: "Inbound SMS commands: PRICE <crop> [market], ALERT <crop> BELOW|ABOVE <amount> [market], STOP, HELP. Replies in the user's language."
-      parameters: [{ name: provider, in: path, required: true, schema: { type: string, enum: [africastalking, twilio] } }]
+      parameters: [{ name: provider, in: path, required: true, schema: { type: string, enum: [africastalking] } }]
       requestBody: { required: true, content: { application/x-www-form-urlencoded: { schema: { type: object, additionalProperties: true } } } }
       responses:
         "200": { description: "Reply (provider-specific body, e.g. TwiML)", content: { text/plain: { schema: { type: string } }, application/xml: { schema: { type: string } } } }

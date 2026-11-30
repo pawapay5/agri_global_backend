@@ -58,7 +58,7 @@ class FcmProvider implements Provider {
   }
 }
 
-// ── SMS: Africa's Talking / Twilio / log ──
+// ── SMS: mNotify / Africa's Talking / log ──
 class AfricasTalkingProvider implements Provider {
   name = "africastalking"; channel = "sms" as const;
   async send(m: Message): Promise<SendResult> {
@@ -77,20 +77,40 @@ class AfricasTalkingProvider implements Provider {
   }
 }
 
-class TwilioProvider implements Provider {
-  name = "twilio"; channel = "sms" as const;
+/**
+ * mNotify wants recipients in local Ghana format (0XXXXXXXXX), as in its own docs ('0241234567'), not E.164.
+ * Returns null for numbers outside Ghana, which mNotify doesn't deliver to (exported for tests).
+ */
+export function toLocalGhanaFormat(phone: string): string | null {
+  const n = phone.replace(/[\s\-()]/g, "");
+  const local = n.startsWith("+233") ? `0${n.slice(4)}` : n.startsWith("233") ? `0${n.slice(3)}` : n.startsWith("0") ? n : /^[2-5]\d{8}$/.test(n) ? `0${n}` : null;
+  return local && /^0\d{9}$/.test(local) ? local : null;
+}
+
+class MnotifyProvider implements Provider {
+  name = "mnotify"; channel = "sms" as const;
   async send(m: Message): Promise<SendResult> {
-    const sid = env.TWILIO_ACCOUNT_SID!;
-    const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${sid}/Messages.json`, {
+    const key = env.MNOTIFY_API_KEY;
+    if (!key) throw new PermanentError("mnotify: MNOTIFY_API_KEY is not set");
+    const recipient = toLocalGhanaFormat(m.to);
+    if (!recipient) throw new PermanentError("mnotify: only Ghana numbers can be reached");
+    const res = await fetch(`https://api.mnotify.com/api/sms/quick?key=${encodeURIComponent(key)}`, {
       method: "POST",
-      headers: { Authorization: `Basic ${Buffer.from(`${sid}:${env.TWILIO_AUTH_TOKEN}`).toString("base64")}`, "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ To: m.to, From: env.TWILIO_FROM!, Body: m.body, StatusCallback: `${env.API_PUBLIC_URL}/v1/webhooks/receipts/twilio` }),
-      signal: AbortSignal.timeout(10_000),
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      // The sender id must be registered (and approved) on the mNotify account; max 11 characters.
+      body: JSON.stringify({ recipient: [recipient], sender: env.MNOTIFY_SENDER_ID || "AgriPrice", message: m.body, is_schedule: false, schedule_date: "" }),
+      signal: AbortSignal.timeout(15_000),
     });
-    const j = (await res.json()) as { sid?: string; message?: string };
-    if (res.status >= 400 && res.status < 500) throw new PermanentError(`twilio ${res.status}: ${j.message}`);
-    if (!res.ok) throw new Error(`twilio ${res.status}`);
-    return { provider: this.name, messageId: j.sid ?? null };
+    const text = await res.text();
+    if (!res.ok) {
+      // 4xx (bad key, bad request) won't succeed on retry; 429 and 5xx might.
+      if (res.status >= 400 && res.status < 500 && res.status !== 429) throw new PermanentError(`mnotify ${res.status}: ${text.slice(0, 200)}`);
+      throw new Error(`mnotify ${res.status}`);
+    }
+    const j = (text ? JSON.parse(text) : {}) as { status?: string; code?: string | number; message?: string; summary?: { _id?: string } };
+    // mNotify answers 200 with status "error" for problems like an unregistered sender id or no credit.
+    if (j.status !== "success") throw new PermanentError(`mnotify ${j.code ?? "error"}: ${j.message ?? "rejected"}`);
+    return { provider: this.name, messageId: j.summary?._id ?? null };
   }
 }
 
@@ -127,12 +147,38 @@ class PostmarkProvider implements Provider {
   }
 }
 
+/**
+ * SMTP settings: SMTP_HOST / SMTP_PORT / SMTP_USERNAME / SMTP_PASSWORD (e.g. Gmail: smtp.gmail.com, 465, an app password),
+ * or a single SMTP_URL. Port 465 uses TLS from the start; other ports upgrade with STARTTLS. Exported for tests.
+ */
+export function smtpTransport(e: NodeJS.ProcessEnv): string | { host: string; port: number; secure: boolean; auth?: { user: string; pass: string } } {
+  if (e.SMTP_HOST) {
+    const port = Number(e.SMTP_PORT || 587);
+    return { host: e.SMTP_HOST, port, secure: port === 465, ...(e.SMTP_USERNAME ? { auth: { user: e.SMTP_USERNAME, pass: e.SMTP_PASSWORD ?? "" } } : {}) };
+  }
+  return e.SMTP_URL || "smtp://localhost:1025";
+}
+
+/** Sender address: EMAIL_FROM, else SMTP_FROM (Gmail only sends as the signed-in account or its verified aliases). */
+export function emailFrom(e: NodeJS.ProcessEnv): string | undefined {
+  if (e.EMAIL_FROM) return e.EMAIL_FROM;
+  if (!e.SMTP_FROM) return undefined;
+  return e.SMTP_FROM.includes("<") ? e.SMTP_FROM : `AgriPrice <${e.SMTP_FROM}>`; // show a name, not just the address
+}
+
 class SmtpProvider implements Provider {
   name = "smtp"; channel = "email" as const;
-  private t = nodemailer.createTransport(env.SMTP_URL ?? "smtp://localhost:1025");
+  private t = nodemailer.createTransport(smtpTransport(env) as Parameters<typeof nodemailer.createTransport>[0]);
   async send(m: Message): Promise<SendResult> {
-    const info = await this.t.sendMail({ from: env.EMAIL_FROM, to: m.to, subject: m.subject ?? "AgriPrice", text: m.body });
-    return { provider: this.name, messageId: info.messageId ?? null };
+    try {
+      const info = await this.t.sendMail({ from: emailFrom(env), to: m.to, subject: m.subject ?? "AgriPrice", text: m.body });
+      return { provider: this.name, messageId: info.messageId ?? null };
+    } catch (e) {
+      // 5xx SMTP replies (bad address, rejected login) won't succeed on retry.
+      const code = (e as { responseCode?: number }).responseCode;
+      if (code && code >= 500) throw new PermanentError(`smtp ${code}: ${(e as Error).message.slice(0, 200)}`);
+      throw e;
+    }
   }
 }
 
@@ -156,10 +202,12 @@ export function buildProviders(log: Logger): Partial<Record<Channel, Provider>> 
   if (env.FCM_PROJECT_ID && env.FCM_SERVICE_ACCOUNT_JSON) out.push = new FcmProvider();
   else if (!prod) out.push = new LogProvider("push", log);
 
-  const sms = env.SMS_PROVIDER ?? "log";
-  if (sms === "africastalking") out.sms = new AfricasTalkingProvider();
-  else if (sms === "twilio") out.sms = new TwilioProvider();
+  // mNotify when its key is set (unless another provider is chosen), Africa's Talking on request; dev logs otherwise.
+  const sms = env.SMS_PROVIDER || (env.MNOTIFY_API_KEY ? "mnotify" : "log");
+  if (sms === "mnotify") out.sms = new MnotifyProvider();
+  else if (sms === "africastalking") out.sms = new AfricasTalkingProvider();
   else if (!prod) out.sms = new LogProvider("sms", log);
+  else log.warn({ sms }, "no SMS provider configured: SMS notifications and phone codes won't be sent");
 
   const email = env.EMAIL_PROVIDER ?? "smtp";
   out.email = email === "ses" ? new SesProvider() : email === "postmark" ? new PostmarkProvider() : new SmtpProvider();

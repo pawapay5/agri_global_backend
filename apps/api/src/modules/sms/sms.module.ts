@@ -164,8 +164,6 @@ export class SmsService {
   replySms(to: string, body: string) { return this.queue.raw("notifications", "send-sms", { to, body }); }
 }
 
-const xml = (s: string) => s.replace(/[<>&'"]/g, (c) => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", "'": "&apos;", '"': "&quot;" })[c]!);
-
 @ApiTags("sms-ussd")
 @Public()
 @SkipThrottle()
@@ -175,19 +173,18 @@ export class SmsController {
 
   @Post("sms/:provider") @HttpCode(200) @ApiOperation({ operationId: "sms_inbound" })
   async inbound(@Param("provider") provider: string, @Req() req: RawRequest, @Res() res: Response) {
-    if (!["africastalking", "twilio"].includes(provider)) throw AppError.notFound("provider");
+    if (provider !== "africastalking") throw AppError.notFound("provider");
     verifyWebhook(provider, req);
     const b = req.body as Record<string, string>;
-    const from = provider === "twilio" ? b.From : b.from;
-    const text = (provider === "twilio" ? b.Body : b.text) ?? "";
-    const ref = (provider === "twilio" ? b.MessageSid : b.id) ?? null;
+    const from = b.from;
+    const text = b.text ?? "";
+    const ref = b.id ?? null;
     if (!from || !/^\+[1-9]\d{6,14}$/.test(from)) throw AppError.badRequest("sender_invalid");
     if (await this.s.isDuplicate(provider, ref)) { res.status(200).type("text/plain").send(""); return; }
     let reply: string, command: string;
     try { ({ reply, command } = await this.s.handle(from, text)); }
     catch (e) { reply = "AgriPrice: service unavailable for your number."; command = "error"; if (!(e instanceof AppError)) throw e; }
     await this.s.record(provider, ref, from, null, text, command, reply);
-    if (provider === "twilio") { res.status(200).type("application/xml").send(`<?xml version="1.0" encoding="UTF-8"?><Response><Message>${xml(reply)}</Message></Response>`); return; }
     // Africa's Talking two-way SMS: the reply goes out as a normal outbound SMS.
     await this.s.replySms(from, reply);
     res.status(200).type("text/plain").send("");
