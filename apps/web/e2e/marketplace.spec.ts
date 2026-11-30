@@ -235,3 +235,15 @@ test("shared tracking page: works without signing in and isn't indexed", async (
   await page.goto("/en/track/not-a-token");
   await expect(page.getByRole("heading", { name: "This tracking link isn't available" })).toBeVisible();
 });
+
+test("new applicant: 'no seller profile yet' is fetched once, not again by every part of the page", async ({ page }) => {
+  await signIn(page);
+  let calls = 0;
+  await page.route("**/api/v1/marketplace/seller-profile", (r) => { calls++; return r.fulfill({ status: 404, contentType: "application/problem+json", body: JSON.stringify({ code: "seller_profile_not_found", status: 404 }) }); });
+  await page.goto("/en/app/sell");
+  await expect(page.getByRole("heading", { level: 1, name: "Become a seller" })).toBeVisible({ timeout: 20_000 });
+  await page.getByLabel("Shop name").focus().catch(() => undefined);
+  await page.waitForTimeout(1500);
+  expect(calls).toBeLessThanOrEqual(2);
+  await expect(page.getByText("We couldn't load your seller details")).toHaveCount(0);
+});
