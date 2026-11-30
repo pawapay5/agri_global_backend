@@ -71,7 +71,6 @@ export function SellerGate({ children }: { children: React.ReactNode }) {
   );
 }
 
-const noProfile = (e: unknown) => e instanceof ApiError && e.status === 404;
 const KYC_TONE = { none: "neutral", pending: "forecast", verified: "up", rejected: "down" } as const;
 
 /** /app/sell: the seller application until approved; then KPIs, wallet and what needs attention. */
@@ -79,7 +78,7 @@ export function SellerOverview() {
   const t = useTranslations("sell");
   const profile = useSellerProfile();
   if (profile.isPending) return <Skeleton className="h-72" />;
-  if (profile.error && !noProfile(profile.error)) {
+  if (profile.error) {
     const e = profile.error instanceof ApiError ? profile.error : null;
     // 502/504 come from the website's proxy when the API is down or slow; anything else is an API error worth reporting.
     const down = e?.status === 502 || e?.status === 503 || e?.status === 504;

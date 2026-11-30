@@ -1,6 +1,6 @@
 "use client";
 import { keepPreviousData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, idempotencyKey, unwrap, type S } from "./browser";
+import { api, ApiError, idempotencyKey, unwrap, type S } from "./browser";
 
 /**
  * Hooks for messages, marketplace, orders, seller centre, wallet, disputes and moderation.
@@ -193,8 +193,19 @@ export function useAddEvidence(id: string) {
 }
 
 // ── Seller centre ──
+/**
+ * The signed-in person's seller profile, or null when they haven't applied yet. "No profile" is an answer, not an
+ * error: as an error it wasn't cached, so every component on the page fetched it again until the API rate-limited it.
+ */
 export const useSellerProfile = (enabled = true) =>
-  useQuery({ queryKey: ["seller-profile"] as const, queryFn: () => unwrap(api.GET("/v1/marketplace/seller-profile")), enabled, staleTime: 300_000, retry: (n, e) => !(e && typeof e === "object" && "status" in e && (e as { status: number }).status === 404) && n < 2 });
+  useQuery({
+    queryKey: ["seller-profile"] as const, enabled, staleTime: 300_000,
+    queryFn: async () => {
+      try { return await unwrap(api.GET("/v1/marketplace/seller-profile")); }
+      catch (e) { if (e instanceof ApiError && e.status === 404) return null; throw e; }
+    },
+    retry: (n, e) => !(e instanceof ApiError && (e.status === 429 || e.status < 500)) && n < 2,
+  });
 
 export function useSaveSellerProfile() {
   const qc = useQueryClient();
