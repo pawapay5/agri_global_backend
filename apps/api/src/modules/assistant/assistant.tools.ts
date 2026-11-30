@@ -147,7 +147,7 @@ async function dispatch(name: string, input: Input, d: ToolDeps, ctx: ToolContex
         : en((await d.sql.one<{ name: unknown }>(`SELECT name FROM regions WHERE id = $1`, [regionId]))?.name);
       if (f.status !== "available") {
         return { crop, place, status: "withheld", reasons: f.reasons, lastPriceDate: f.lastObservedAt ?? null,
-          explain: "stale_data = newest price is more than 21 days old; insufficient_history = under 26 weeks of prices; backtest_mape_above_25 = past forecasts were off by more than 25%; no_forecast = none made yet." };
+          explain: "stale_data = newest price is more than 21 days old; insufficient_history = under 26 weeks of prices; backtest_mape_above_25 = past forecasts were off by more than 25%; model_not_validated = under about a year of history, so the model could not be tested yet; model_below_baseline = the model was not yet more accurate than 'same as last year'; no_forecast = none made yet." };
       }
       const horizons = (f.horizons as Record<string, any>[]).filter((h) => h.status === "available").map((h) => {
         ctx.facts.push({ kind: "forecast", commodity: crop, place, priceType: pt, horizonMonths: h.horizonMonths, targetDate: h.targetDate, low: h.p10, mid: h.p50, high: h.p90,

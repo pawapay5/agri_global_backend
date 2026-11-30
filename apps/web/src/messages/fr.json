@@ -566,7 +566,15 @@
     "insufficient": "Données insuffisantes pour une prévision fiable",
     "why": "Pourquoi cette prévision ?",
     "confidence": "Confiance",
-    "horizon": "{months} mois"
+    "horizon": "{months} mois",
+    "reasons": {
+      "no_forecast": "Aucune prévision n’a encore été produite pour cette série.",
+      "insufficient_history": "Moins de 26 semaines d’historique de prix.",
+      "stale_data": "Aucun nouveau prix au cours des 21 derniers jours.",
+      "backtest_mape_above_25": "Les prévisions passées pour cette série n’étaient pas assez précises.",
+      "model_not_validated": "Le modèle a besoin d’environ un an d’historique de prix avant que ses prévisions puissent être comparées à la réalité. D’ici là, aucune n’est publiée.",
+      "model_below_baseline": "Le modèle n’est pas encore plus précis qu’une simple estimation « comme l’an dernier » : aucune prévision n’est publiée."
+    }
   },
   "mkt": {
     "compare": "Comparer",

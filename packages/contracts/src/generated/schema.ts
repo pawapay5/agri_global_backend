@@ -4076,7 +4076,7 @@ export interface components {
              * @enum {string}
              */
             status: "available" | "insufficient_data";
-            reasons?: ("no_forecast" | "insufficient_history" | "stale_data" | "backtest_mape_above_25")[];
+            reasons?: ("no_forecast" | "insufficient_history" | "stale_data" | "backtest_mape_above_25" | "model_not_validated" | "model_below_baseline")[];
             historyWeeks?: null | number;
             /** Format: date */
             lastObservedAt?: null | string;
