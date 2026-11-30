@@ -1290,7 +1290,10 @@
     "date": "Date",
     "ofPrevious": "{pct} de l'étape précédente",
     "byRevenue": "Vos annonces les plus vendues, par chiffre d'affaires",
-    "ordersN": "{n, plural, one {# commande} other {# commandes}}"
+    "ordersN": "{n, plural, one {# commande} other {# commandes}}",
+    "loadFailedDown": "Le service AgriPrice ne répond pas pour le moment. Votre boutique et votre demande sont intactes ; réessayez dans une minute.",
+    "loadFailedOther": "Un problème est survenu de notre côté (erreur {code}). Réessayez ; si cela continue, contactez le support en indiquant l'erreur.",
+    "retry": "Réessayer"
   },
   "mod": {
     "title": "Modération",

@@ -1457,7 +1457,10 @@
     "date": "Date",
     "ofPrevious": "{pct} of the step before",
     "byRevenue": "Your best-selling listings, by revenue",
-    "ordersN": "{n, plural, one {# order} other {# orders}}"
+    "ordersN": "{n, plural, one {# order} other {# orders}}",
+    "loadFailedDown": "The AgriPrice service isn't responding right now. Your shop and application are safe; try again in a minute.",
+    "loadFailedOther": "Something went wrong on our side (error {code}). Try again; if it keeps happening, tell support and mention the error.",
+    "retry": "Try again"
   },
   "mod": {
     "title": "Moderation",
