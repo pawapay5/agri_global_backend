@@ -194,6 +194,7 @@ services:
     volumes: [models:/models]
     depends_on:
       postgres: { condition: service_healthy }
+      ml-perms: { condition: service_completed_successfully }
     healthcheck:
       test: ["CMD-SHELL", "python -c \"import urllib.request;urllib.request.urlopen('http://127.0.0.1:8001/healthz',timeout=3)\""]
       interval: 30s
@@ -257,6 +258,15 @@ services:
     image: alpine:3.20
     command: ["chown", "-R", "10001:10001", "/data"]
     volumes: [storagedata:/data]
+    restart: "no"
+    exclude_from_hc: true
+
+  # One-shot: the ml container runs as UID 10001 ('app'), but Docker creates the models volume owned by root, so
+  # saving a trained model failed with "permission denied" (the training request then returned 500).
+  ml-perms:
+    image: alpine:3.20
+    command: ["chown", "-R", "10001:10001", "/models"]
+    volumes: [models:/models]
     restart: "no"
     exclude_from_hc: true
 

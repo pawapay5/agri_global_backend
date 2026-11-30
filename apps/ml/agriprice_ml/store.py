@@ -124,6 +124,22 @@ def production_version(conn, country: str) -> str | None:
     return r[0] if r else None
 
 
+def _finite(v):
+    """NaN/inf -> None, recursively. Postgres jsonb rejects NaN and Infinity, and a metric can be either
+    (e.g. an error rate over a series whose actual price was 0), which would fail the whole save."""
+    if isinstance(v, dict):
+        return {k: _finite(x) for k, x in v.items()}
+    if isinstance(v, (list, tuple)):
+        return [_finite(x) for x in v]
+    if isinstance(v, (float, np.floating)):
+        return float(v) if np.isfinite(v) else None
+    return v
+
+
+def _json(v) -> str:
+    return json.dumps(_finite(v), default=str, allow_nan=False)
+
+
 def save_run(conn, *, country: str, currency: str, version: str, mlflow_run_id: str | None, features: list[str], params: dict, metrics: dict,
              per_series: pd.DataFrame, forecasts: list[dict], promote: bool, card: dict, write_forecasts: bool) -> str:
     with conn.transaction(), conn.cursor() as cur:
@@ -131,7 +147,7 @@ def save_run(conn, *, country: str, currency: str, version: str, mlflow_run_id: 
         cur.execute(
             """INSERT INTO model_versions (name, version, mlflow_run_id, algorithm, feature_names, params, metrics, baseline_metrics, model_card, status)
                VALUES ('price-quantile-gbm', %s, %s, 'lightgbm-quantile+xgboost-median', %s, %s, %s, %s, %s, 'candidate') RETURNING id""",
-            (version, mlflow_run_id, features, json.dumps(params), json.dumps(metrics), json.dumps(baseline), json.dumps(card, default=str)))
+            (version, mlflow_run_id, features, _json(params), _json(metrics), _json(baseline), _json(card)))
         mv_id = cur.fetchone()[0]
         for r in per_series.itertuples():
             kind, sid, commodity_id, price_type = r.series_id.split(":")
@@ -158,14 +174,14 @@ def save_run(conn, *, country: str, currency: str, version: str, mlflow_run_id: 
                          status, suppression, history_weeks, last_observed_at)
                        VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING id""",
                     (prod_id, f["commodity_id"], f["market_id"], f["region_id"], country, f["price_type"], f["as_of"], currency, f["latest"],
-                     f["status"], json.dumps(f["suppression"]), f["history_weeks"], f["last_observed"]))
+                     f["status"], _json(f["suppression"]), f["history_weeks"], f["last_observed"]))
                 fid = cur.fetchone()[0]
                 for h in f["horizons"]:
                     cur.execute("""INSERT INTO forecast_points (forecast_id, horizon_months, target_date, p10, p50, p90, backtest_mape, interval_width_pct, confidence)
                                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
                                 (fid, h["h"], h["target"], h["p10"], h["p50"], h["p90"], h["mape"], h["width"], h["confidence"]))
                     cur.execute("""INSERT INTO forecast_explanations (forecast_id, horizon_months, base_value, features, insight_key, insight_params) VALUES (%s,%s,%s,%s,%s,%s)""",
-                                (fid, h["h"], h["base"], json.dumps(h["features"]), h["insight_key"], json.dumps(h["insight_params"])))
+                                (fid, h["h"], h["base"], _json(h["features"]), h["insight_key"], _json(h["insight_params"])))
     return str(mv_id)
 
 

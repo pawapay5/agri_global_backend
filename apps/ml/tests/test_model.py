@@ -170,3 +170,24 @@ def test_admin_jwt_verification():
     for bad in (_jwt(good, "x" * 40), _jwt({**good, "exp": time.time() - 1}, "s" * 40), "a.b"):
         with pytest.raises(HTTPException):
             verify_admin_jwt(bad, "s" * 40)
+
+
+def test_saved_metrics_never_contain_nan_or_infinity():
+    """Postgres jsonb rejects NaN/Infinity; one bad metric used to fail the whole save (a 500 after training)."""
+    from agriprice_ml.store import _json
+    out = json.loads(_json({"mape_h1": float("nan"), "cov": np.float64(np.inf), "ok": 4.2, "nested": [np.float32(1.5), float("-inf")], "s": "x"}))
+    assert out == {"mape_h1": None, "cov": None, "ok": 4.2, "nested": [1.5, None], "s": "x"}
+
+
+def test_a_failed_training_reports_its_cause(monkeypatch):
+    from fastapi.testclient import TestClient
+    from agriprice_ml import app as ml_app
+
+    monkeypatch.setenv("ML_SERVICE_TOKEN", "t0ken")
+    def boom(*a, **k):
+        raise PermissionError("[Errno 13] Permission denied: '/models/v.joblib'")
+    monkeypatch.setattr(ml_app.train, "run", boom)
+    r = TestClient(ml_app.app).post("/train/gh", headers={"Authorization": "Bearer t0ken"})
+    assert r.status_code == 500
+    assert "PermissionError" in r.json()["detail"] and "/models" in r.json()["detail"]
+    assert not ml_app._lock.locked()  # the lock is released, so the next run isn't stuck on 409

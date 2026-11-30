@@ -12,6 +12,7 @@ import base64
 import hashlib
 import hmac
 import json
+import logging
 import os
 import threading
 import time
@@ -27,6 +28,7 @@ from .store import load_models, load_panel, production_version
 
 app = FastAPI(title="AgriPrice ML", version="1.2.0")
 _lock = threading.Lock()
+log = logging.getLogger("agriprice.ml")
 
 
 def _dsn() -> str:
@@ -126,6 +128,10 @@ def retrain(country: str, promote: str = "auto") -> dict:
         raise HTTPException(status_code=409, detail="training already running")
     try:
         return train.run(country.upper(), promote, _dsn())
+    except Exception as e:
+        # Logged in full here; the caller (pipelines) gets the cause instead of a bare 500.
+        log.exception("training %s failed", country.upper())
+        raise HTTPException(status_code=500, detail=f"training failed: {type(e).__name__}: {e}"[:600]) from e
     finally:
         _lock.release()
 
