@@ -95,6 +95,20 @@ export class MoneyService {
     return row ?? null;
   }
 
+  /**
+   * Like rate(), but for historical data: when nothing is on or before `date` (FX history starts when the daily job was
+   * first run), the earliest later rate is used and marked approximate. Null only if there's no rate at all.
+   */
+  async rateNearest(base: string, quote: string, date = new Date()): Promise<{ id: string; rate: string; approximate: boolean } | null> {
+    if (base === quote) return null;
+    const before = await this.rate(base, quote, date);
+    if (before) return { ...before, approximate: false };
+    const after = await this.sql.one<{ id: string; rate: string }>(
+      `SELECT id, rate FROM fx_rates WHERE base = $1 AND quote = $2 AND rate_date > $3::date ORDER BY rate_date ASC LIMIT 1`,
+      [base, quote, date.toISOString().slice(0, 10)]);
+    return after ? { ...after, approximate: true } : null;
+  }
+
   /** USD → target (cached). Uses a direct USD→X rate, or inverts X→USD. */
   async usdTo(target: string): Promise<string | null> {
     if (target === "USD") return "1";

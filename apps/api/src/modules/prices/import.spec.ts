@@ -9,7 +9,7 @@ function setup(batch: Record<string, unknown> = {}) {
   const row = { id: "b1", uploaded_by: "a1", country_iso2: "GH", source_id: null, dry_run: true, object_key: "imports/b1.csv", status: "queued", role: "admin",
     total_rows: 2, processed_rows: 0, accepted: 0, flagged: 0, rejected: 0, errors: [], failure: null, created_at: new Date(), finished_at: null, ...batch };
   const sql = {
-    one: vi.fn(async (q: string) => q.startsWith("INSERT INTO price_import_batches") ? { id: "b1" } : row),
+    one: vi.fn(async (q: string) => q.startsWith("INSERT INTO price_import_batches") ? { id: "b1" } : q.includes("FROM fx_rates f") ? { currency: "GHS", has: batch.fxLoaded ?? true } : row),
     many: vi.fn(async (q: string) => q.includes("FROM markets") ? [{ code: "kumasi-central", id: "m1" }] : q.includes("FROM commodities") ? [{ code: "maize", id: "c1" }] : []),
     exec: vi.fn(), tx: vi.fn(async (): Promise<unknown> => { throw new Error("rollback"); }),
   };
@@ -56,5 +56,11 @@ describe("CSV imports run in the background", () => {
     const { svc } = setup({ uploaded_by: "someone-else", country_iso2: "NG" });
     await expect(svc.batch({ id: "o1", role: "org_admin", country: "GH" } as never, "b1")).rejects.toMatchObject({ code: "import_not_found" });
     await expect(svc.batch(admin, "b1")).resolves.toMatchObject({ batchId: "b1" });
+  });
+  it("stops with one clear message when no exchange rate has ever been loaded", async () => {
+    const { svc, sql } = setup({ fxLoaded: false });
+    await expect(svc.runImport("b1")).rejects.toMatchObject({ code: "fx_missing" });
+    const failed = sql.exec.mock.calls.find((c) => String(c[0]).includes("status = 'failed'"))!;
+    expect(String(failed[1]![1])).toMatch(/No exchange rate for GHS has been loaded yet/);
   });
 });
