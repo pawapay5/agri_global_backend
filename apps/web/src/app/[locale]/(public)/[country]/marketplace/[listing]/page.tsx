@@ -8,8 +8,8 @@ import { PriceCell } from "@/components/agri/price-cell";
 import { PageHeader } from "@/components/content/page-header";
 import { alternates, breadcrumbs, JsonLd } from "@/components/seo/json-ld";
 import { PageFallback } from "@/components/ui/page-fallback";
+import { SignedInLink } from "@/components/shell/signed-in";
 import { buttonVariants, Card } from "@/components/ui/primitives";
-import { Link } from "@/i18n/navigation";
 import { getListing, idFromSlug, liveData } from "@/lib/api/public";
 import { packCountry } from "@/lib/countries";
 import { env } from "@/lib/env";
@@ -102,7 +102,9 @@ async function Body({ params }: Pick<P, "params">) {
               </div>
             ) : null}
             {l.status !== "sold_out" ? (
-              <Link href={`/login?next=${encodeURIComponent(`/${locale}/app/marketplace/${l.id}`)}`} prefetch={false} className={cn(buttonVariants({ size: "lg" }), "w-full")}>{t("signInToOrder")}</Link>
+              <SignedInLink className={cn(buttonVariants({ size: "lg" }), "w-full")}
+                signedIn={{ href: `/app/marketplace/${l.id}`, label: t("orderNow") }}
+                signedOut={{ href: `/login?next=${encodeURIComponent(`/${locale}/app/marketplace/${l.id}`)}`, label: t("signInToOrder") }} />
             ) : null}
           </Card>
         </div>

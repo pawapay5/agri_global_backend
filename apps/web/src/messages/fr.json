@@ -91,7 +91,9 @@
     "forecastLocked": "Les prévisions sont réservées aux utilisateurs connectés.",
     "unavailable": "Les données en direct sont momentanément indisponibles.",
     "commodity": "Produit",
-    "marketsReporting": "Marchés"
+    "marketsReporting": "Marchés",
+    "forecastOpen": "Vous êtes connecté : voyez où le prix de cette culture devrait aller, marché par marché.",
+    "openForecast": "Ouvrir la prévision"
   },
   "auth": {
     "loginTitle": "Bon retour !",
@@ -440,7 +442,8 @@
     "verifiedSeller": "Vendeur vérifié",
     "signInToOrder": "Se connecter pour commander",
     "noListings": "Aucune annonce pour le moment.",
-    "listingUnavailable": "Cette annonce n’est plus disponible."
+    "listingUnavailable": "Cette annonce n’est plus disponible.",
+    "orderNow": "Commander"
   },
   "dash": {
     "updated": "Prix mis à jour {time}",

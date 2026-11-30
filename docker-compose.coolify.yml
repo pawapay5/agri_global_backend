@@ -95,6 +95,7 @@ services:
         # Public API address for developers (the api service's Coolify domain).
         NEXT_PUBLIC_API_PUBLIC_URL: ${SERVICE_URL_API}
         IMAGES_HOST: ${SERVICE_FQDN_STORAGE}
+        IMAGES_ORIGIN: ${SERVICE_URL_STORAGE}
     environment:
       - SERVICE_FQDN_WEB_3000
       - AGRIPRICE_API_URL=http://api:3001
@@ -104,6 +105,8 @@ services:
       - ADMIN_IP_ALLOWLIST=${ADMIN_IP_ALLOWLIST:-}
       - CLIENT_IP_HEADER=${CLIENT_IP_HEADER:-}
       - CSP_CONNECT_SRC=${CSP_CONNECT_SRC:-}
+      # Uploaded images are served from here (http:// or https://, whatever the storage domain is): the CSP allows this origin.
+      - IMAGES_ORIGIN=${SERVICE_URL_STORAGE}
       - SSR_FETCH_TIMEOUT_MS=${SSR_FETCH_TIMEOUT_MS:-5000}
       - API_TIMEOUT_MS=${API_TIMEOUT_MS:-10000}
       - API_LONG_TIMEOUT_MS=${API_LONG_TIMEOUT_MS:-60000}

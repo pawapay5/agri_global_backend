@@ -10,6 +10,11 @@ export const ACCESS_COOKIE = "ap_at";
 export const REFRESH_COOKIE = "ap_rt";
 export const MFA_COOKIE = "ap_mfa";
 export const DEVICE_COOKIE = "ap_did";
+/**
+ * Readable "signed in" hint for the static public pages (header button, forecast prompt). Holds the role only, never a
+ * token; it is set and cleared together with the session cookies. The backend still checks every request.
+ */
+export const HINT_COOKIE = "ap_in";
 
 export interface TokenPair { accessToken: string; accessTokenExpiresAt: string; refreshToken: string; refreshTokenExpiresAt: string }
 export interface Claims { sub: string; role: string; cty: string; exp: number }
@@ -22,10 +27,11 @@ const base = () => ({ httpOnly: true, secure: HTTPS_SITE, sameSite: "lax" as con
 export function setTokenCookies(c: CookieSetter, t: TokenPair) {
   c.set(ACCESS_COOKIE, t.accessToken, { ...base(), expires: new Date(t.accessTokenExpiresAt) });
   c.set(REFRESH_COOKIE, t.refreshToken, { ...base(), expires: new Date(t.refreshTokenExpiresAt) });
+  c.set(HINT_COOKIE, claims(t.accessToken)?.role ?? "user", { ...base(), httpOnly: false, expires: new Date(t.refreshTokenExpiresAt) });
 }
 
 export function clearTokenCookies(c: CookieSetter) {
-  for (const n of [ACCESS_COOKIE, REFRESH_COOKIE, MFA_COOKIE]) c.delete(n);
+  for (const n of [ACCESS_COOKIE, REFRESH_COOKIE, MFA_COOKIE, HINT_COOKIE]) c.delete(n);
 }
 
 export function setMfaCookie(c: CookieSetter, token: string) {

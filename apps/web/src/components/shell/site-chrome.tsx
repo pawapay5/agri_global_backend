@@ -6,11 +6,12 @@ import { Logo } from "@/components/brand/logo";
 import { buttonVariants } from "@/components/ui/primitives";
 import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
+import { AccountButton } from "./signed-in";
 import { ThemeToggle } from "./theme-toggle";
 
 /**
- * Public header. Server component with no session read, so public pages stay fully static (the theme button is a
- * tiny client island). Navigation links don't prefetch: on a 4G phone, prefetching every linked route's code costs
+ * Public header. Server component with no session read, so public pages stay fully static (the theme button and the
+ * Sign in / Dashboard button are tiny client islands). Navigation links don't prefetch: on a 4G phone, prefetching every linked route's code costs
  * more than it saves. The mobile menu is a <details> element: it works without JavaScript.
  */
 export async function SiteHeader({ locale, country = "gh" }: { locale: string; country?: string }) {
@@ -35,7 +36,7 @@ export async function SiteHeader({ locale, country = "gh" }: { locale: string; c
         </nav>
         <div className="flex items-center gap-1.5">
           <ThemeToggle />
-          <Link href="/login" prefetch={false} className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}>{t("signIn")}</Link>
+          <AccountButton signInLabel={t("signIn")} dashboardLabel={t("dashboard")} className={cn(buttonVariants({ variant: "ghost", size: "sm" }))} />
           <details className="group relative lg:hidden">
             <summary className="flex size-10 cursor-pointer list-none items-center justify-center rounded-lg hover:bg-muted [&::-webkit-details-marker]:hidden" aria-label={t("menu")}>
               <Menu aria-hidden className="size-5" />

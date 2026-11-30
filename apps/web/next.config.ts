@@ -4,6 +4,17 @@ import createNextIntlPlugin from "next-intl/plugin";
 
 const withNextIntl = createNextIntlPlugin("./src/i18n/request.ts");
 
+/** next/image pattern for the storage origin (keeps its scheme and port), or none if it isn't a valid http(s) URL. */
+function storagePattern(raw: string | undefined) {
+  try {
+    const u = new URL(raw ?? "");
+    if (u.protocol !== "http:" && u.protocol !== "https:") return [];
+    return [{ protocol: u.protocol.slice(0, -1) as "http" | "https", hostname: u.hostname, ...(u.port ? { port: u.port } : {}) }];
+  } catch {
+    return [];
+  }
+}
+
 const nextConfig: NextConfig = {
   // Self-contained server for the Docker image (Coolify). Traced from the monorepo root so workspace deps resolve.
   output: "standalone",
@@ -21,6 +32,8 @@ const nextConfig: NextConfig = {
       { protocol: "http", hostname: "localhost", port: "9000" },
       // Self-hosted MinIO/S3 domain (Coolify), passed as a build arg.
       ...(process.env.IMAGES_HOST ? [{ protocol: "https" as const, hostname: process.env.IMAGES_HOST.replace(/^https?:\/\//, "") }] : []),
+      // The storage address with its own scheme, so an http:// storage domain works too.
+      ...storagePattern(process.env.IMAGES_ORIGIN),
     ],
   },
   async headers() {

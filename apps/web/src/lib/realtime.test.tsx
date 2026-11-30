@@ -17,7 +17,7 @@ vi.mock("@/lib/api/browser", () => ({ api: { POST: h.post } }));
 
 const { RealtimeProvider, realtimeUrl, useRealtime } = await import("./realtime");
 const { newId } = await import("./ids");
-const { buildCsp, realtimeConnect } = await import("./security/csp");
+const { buildCsp, imagesOrigin, realtimeConnect } = await import("./security/csp");
 
 afterEach(cleanup);
 beforeEach(() => { vi.clearAllMocks(); for (const k of Object.keys(h.handlers)) delete h.handlers[k]; });
@@ -58,6 +58,19 @@ describe("realtime address and security policy", () => {
     expect(realtimeConnect("http://api.local:3001")).toEqual(["http://api.local:3001", "ws://api.local:3001"]);
     const csp = buildCsp({ dev: false, apiPublicUrl: "https://api.example.com" });
     expect(csp).toMatch(/connect-src[^;]*https:\/\/api\.example\.com[^;]*wss:\/\/api\.example\.com/);
+  });
+});
+
+describe("uploaded images", () => {
+  it("the CSP allows the storage origin exactly as configured, even on plain http", () => {
+    const storage = "http://storage-abc.84.46.246.78.sslip.io";
+    expect(imagesOrigin(storage)).toEqual([storage]);
+    expect(imagesOrigin("https://storage.example.com/agriprice-images")).toEqual(["https://storage.example.com"]);
+    expect(imagesOrigin("")).toEqual([]);
+    expect(imagesOrigin("javascript:alert(1)")).toEqual([]);
+    const img = buildCsp({ dev: false, https: false, imagesUrl: storage }).split("; ").find((d) => d.startsWith("img-src"))!;
+    expect(img.split(" ")).toContain(storage);
+    expect(img.split(" ")).not.toContain("http:"); // only that origin, not every http site
   });
 });
 
