@@ -3082,7 +3082,7 @@ components:
       properties:
         horizonMonths: { type: integer, enum: [1, 3, 6] }
         status: { type: string, enum: [available, insufficient_data] }
-        reason: { type: [string, "null"], enum: [backtest_mape_above_25, null], description: Why this horizon is withheld }
+        reason: { type: [string, "null"], enum: [backtest_mape_above_25, model_below_baseline, null], description: Why this horizon is withheld }
         targetDate: { type: string, format: date }
         p10: { type: ["null", string] }
         p50: { type: ["null", string] }

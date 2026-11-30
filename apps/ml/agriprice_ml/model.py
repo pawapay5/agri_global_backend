@@ -148,6 +148,13 @@ def beats_baseline(metrics: dict) -> bool:
     return float(np.mean([metrics[f"mape_h{h}"] for h in hs])) < float(np.mean([metrics[f"baseline_mape_h{h}"] for h in hs]))
 
 
+def winning_horizons(metrics: dict) -> list[int]:
+    """Horizons where the model's backtest error beats seasonal naive. Forecasts are published per horizon: a model
+    that is better a month ahead but worse six months ahead publishes the one-month forecasts only."""
+    return [h for h in HORIZONS if f"mape_h{h}" in metrics and f"baseline_mape_h{h}" in metrics
+            and metrics[f"mape_h{h}"] < metrics[f"baseline_mape_h{h}"]]
+
+
 def guardrails(history_weeks: int, last_observed: pd.Timestamp, as_of: pd.Timestamp, mape_by_h: dict[int, float | None]) -> tuple[list[str], dict[int, str]]:
     """Run-level reasons (whole forecast withheld) and per-horizon reasons."""
     run: list[str] = []

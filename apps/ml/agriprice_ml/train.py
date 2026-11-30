@@ -17,15 +17,17 @@ import psycopg
 
 from . import HORIZON_WEEKS, HORIZONS
 from .features import FEATURES, build_features
-from .model import (LGB_PARAMS, XGB_PARAMS, beats_baseline, confidence_label, fit_all, global_metrics, guardrails, insight_key, model_card,
+from .model import (LGB_PARAMS, XGB_PARAMS, beats_baseline, confidence_label, winning_horizons, fit_all, global_metrics, guardrails, insight_key, model_card,
                     rolling_origin_cv, series_metrics, top_contributions)
-from .store import country_currency, load_models, load_panel, production_version, save_models, save_run, target_date
+from .store import country_currency, load_models, load_panel, production_metrics, production_version, save_models, save_run, target_date
 
 log = logging.getLogger("agriprice.train")
 
 
-def predict_series(feat: pd.DataFrame, models, metrics: pd.DataFrame, as_of: pd.Timestamp | None = None) -> list[dict]:
-    """Latest-row forecasts per series with guardrails applied. Suppressed series/horizons are still returned (with reasons)."""
+def predict_series(feat: pd.DataFrame, models, metrics: pd.DataFrame, as_of: pd.Timestamp | None = None,
+                   allowed: list[int] | tuple[int, ...] = HORIZONS) -> list[dict]:
+    """Latest-row forecasts per series with guardrails applied. Suppressed series/horizons are still returned (with reasons).
+    Horizons not in `allowed` (where the model didn't beat seasonal naive in the backtest) are withheld as model_below_baseline."""
     as_of = as_of or pd.Timestamp(datetime.now(timezone.utc).date())
     latest = feat.sort_values("week").groupby("series_id").tail(1)
     history = feat.dropna(subset=["price"]).groupby("series_id")["week"].count()
@@ -46,6 +48,7 @@ def predict_series(feat: pd.DataFrame, models, metrics: pd.DataFrame, as_of: pd.
         kind, ref, commodity_id, price_type = sid.split(":")
         last_obs = pd.Timestamp(row["last_obs"]).tz_localize(None) if row.get("last_obs") is not None else pd.Timestamp(row["week"])
         run_r, h_r = guardrails(int(history.get(sid, 0)), last_obs.normalize(), as_of, {h: mape.get((sid, h)) for h in HORIZONS})
+        h_r = {**{h: "model_below_baseline" for h in HORIZONS if h not in allowed}, **h_r}
         if sid not in pos:
             run_r = sorted(set(run_r) | {"insufficient_history"})
         p0 = float(row["price"])
@@ -70,7 +73,7 @@ def predict_series(feat: pd.DataFrame, models, metrics: pd.DataFrame, as_of: pd.
         out.append({
             "commodity_id": commodity_id, "market_id": ref if kind == "m" else None, "region_id": ref if kind == "r" else None, "price_type": price_type,
             "as_of": pd.Timestamp(row["week"]).date(), "latest": round(p0, 6), "horizons": horizons, "status": status,
-            "suppression": {"run": run_r if run_r else ([] if horizons else ["backtest_mape_above_25"]), **{str(h): v for h, v in h_r.items()}},
+            "suppression": {"run": run_r if run_r else ([] if horizons else (sorted(set(h_r.values())) or ["backtest_mape_above_25"])), **{str(h): v for h, v in h_r.items()}},
             "history_weeks": int(history.get(sid, 0)), "last_observed": last_obs.date(),
         })
     return out
@@ -109,7 +112,8 @@ def run(country: str, promote: str = "auto", dsn: str | None = None, notify: boo
         bt = rolling_origin_cv(feat)
         per_series = series_metrics(bt)
         metrics = global_metrics(bt)
-        candidate_ok = beats_baseline(metrics)
+        wins = winning_horizons(metrics)
+        candidate_ok = bool(wins)  # promoted when it beats seasonal naive at one horizon or more
         do_promote = promote == "always" or (promote == "auto" and candidate_ok)
         version = datetime.now(timezone.utc).strftime("%Y.%m.%d-%H%M") + f"-{country.lower()}"
 
@@ -118,7 +122,9 @@ def run(country: str, promote: str = "auto", dsn: str | None = None, notify: boo
         prod = production_version(conn, country)
         serving = models if do_promote else (load_models(prod) if prod else None)
         if serving:
-            forecasts = predict_series(feat, serving, per_series)
+            # Publish only the horizons where the serving model beat seasonal naive (all of them when forced).
+            allowed = HORIZONS if promote == "always" else (wins if do_promote else winning_horizons(production_metrics(conn, country)))
+            forecasts = predict_series(feat, serving, per_series, allowed=allowed)
         else:
             # No production model yet and this one can't be promoted: record why, per series. Without a backtest
             # (under ~52 weeks + horizon of history) the model can't be checked, so nothing is published.
@@ -133,7 +139,8 @@ def run(country: str, promote: str = "auto", dsn: str | None = None, notify: boo
         log.info("%s: model %s promoted=%s beats_baseline=%s forecasts=%d suppressed=%d", country, version, do_promote, candidate_ok, len(forecasts), n_supp)
     if notify and serving:
         _notify(country, version if do_promote else prod, len(forecasts))
-    return {"country": country, "model_version_id": mv, "version": version, "promoted": do_promote, "beatsBaseline": candidate_ok,
+    return {"country": country, "model_version_id": mv, "version": version, "promoted": do_promote, "beatsBaseline": beats_baseline(metrics),
+            "publishedHorizons": list(HORIZONS) if promote == "always" else wins,
             "series": len(forecasts), "suppressed": n_supp, "metrics": metrics}
 
 
