@@ -18,6 +18,7 @@ import { GeoPointDto } from "../users/users.dto";
 import { MarketplaceService } from "./marketplace.service";
 import { EXPORT_DOCS, INCOTERMS } from "./trade.logic";
 import { BuyerReviewController, TradeController, TradeService } from "./trade.service";
+import { PublicTrackingController, TrackingLinkController, TrackingService } from "./tracking.service";
 import { OrdersService } from "./orders.service";
 
 const DEC = /^\d{1,12}(\.\d{1,4})?$/;
@@ -240,5 +241,5 @@ export class KycWebhookController {
   }
 }
 
-@Module({ controllers: [MarketplaceController, KycWebhookController, TradeController, BuyerReviewController], providers: [MarketplaceService, OrdersService, TradeService, FieldCipher], exports: [MarketplaceService, OrdersService] })
+@Module({ controllers: [MarketplaceController, KycWebhookController, TradeController, BuyerReviewController, TrackingLinkController, PublicTrackingController], providers: [MarketplaceService, OrdersService, TradeService, TrackingService, FieldCipher], exports: [MarketplaceService, OrdersService] })
 export class MarketplaceModule {}

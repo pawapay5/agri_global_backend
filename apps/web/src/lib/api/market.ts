@@ -339,3 +339,22 @@ export function useSubmitBuyerVerification() {
     onSuccess: (v) => { if (v) qc.setQueryData(["buyer-verification"], v); },
   });
 }
+
+// ── Shared tracking link ──
+export function useShareTracking(orderId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => unwrap(api.POST("/v1/marketplace/orders/{id}/tracking-link", { params: { path: { id: orderId } } })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["order", orderId] }),
+  });
+}
+export function useRevokeTracking(orderId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => unwrap(api.DELETE("/v1/marketplace/orders/{id}/tracking-link", { params: { path: { id: orderId } } })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["order", orderId] }),
+  });
+}
+/** The shared tracking page (no sign-in; the token is the permission). Refreshes every minute while open. */
+export const usePublicTracking = (token: string) =>
+  useQuery({ queryKey: ["track", token] as const, queryFn: () => unwrap(api.GET("/v1/track/{token}", { params: { path: { token } } })), retry: false, refetchInterval: 60_000 });

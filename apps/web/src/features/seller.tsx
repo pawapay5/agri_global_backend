@@ -79,7 +79,15 @@ export function SellerOverview() {
   const t = useTranslations("sell");
   const profile = useSellerProfile();
   if (profile.isPending) return <Skeleton className="h-72" />;
-  if (profile.error && !noProfile(profile.error)) return <EmptyState icon={Store} title={t("loadFailed")} />;
+  if (profile.error && !noProfile(profile.error)) {
+    const e = profile.error instanceof ApiError ? profile.error : null;
+    // 502/504 come from the website's proxy when the API is down or slow; anything else is an API error worth reporting.
+    const down = e?.status === 502 || e?.status === 503 || e?.status === 504;
+    return (
+      <EmptyState icon={Store} title={t("loadFailed")} description={down ? t("loadFailedDown") : t("loadFailedOther", { code: e?.code ?? "unknown" })}
+        action={<Button variant="outline" onClick={() => void profile.refetch()} disabled={profile.isFetching}>{t("retry")}</Button>} />
+    );
+  }
   if (sellerStatus(profile.data) !== "verified") return <SellerApplication />;
   return <SellerDashboard />;
 }

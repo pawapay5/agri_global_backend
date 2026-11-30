@@ -1,6 +1,7 @@
 "use client";
 import { IndicativeAmount } from "./buyer-currency";
-import { OrderTrade } from "./trade";
+import { OrderTimeline, OrderTrade } from "./trade";
+import { orderTimeline } from "@/lib/order-timeline";
 import { AlertTriangle, Clock, CreditCard, FileUp, Loader2, MessageSquare, Package, Smartphone } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { Dialog } from "radix-ui";
@@ -118,14 +119,7 @@ export function OrderDetail({ id }: { id: string }) {
           <OrderTrade order={o} role={isBuyer ? "buyer" : o.sellerId === me.data?.id ? "seller" : me.data?.role === "admin" ? "admin" : null} />
           <Card className="space-y-3">
             <CardTitle className="text-base">{t("timeline")}</CardTitle>
-            <ol className="space-y-2 border-s-2 border-border ps-4 text-sm">
-              {[...(o.events ?? [])].map((raw, i) => {
-                const ev = raw as { type?: string; status?: string; at?: string; createdAt?: string; note?: string };
-                const at = ev.at ?? ev.createdAt;
-                const st = (ev.status ?? ev.type) as S["OrderStatus"] | undefined;
-                return <li key={i}><p className="font-medium">{st && t.has(`status_${st}`) ? t(`status_${st}`) : ev.type}</p>{at ? <time dateTime={at} className="text-xs text-muted-fg">{absoluteTime(at, locale)}</time> : null}{ev.note ? <p className="text-muted-fg">{ev.note}</p> : null}</li>;
-              })}
-            </ol>
+            <OrderTimeline entries={orderTimeline(o.events as never, o.updates as never)} />
           </Card>
         </div>
         <div className="space-y-4">

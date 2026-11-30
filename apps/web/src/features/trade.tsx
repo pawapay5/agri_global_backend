@@ -1,12 +1,13 @@
 "use client";
-import { BadgeCheck, Building2, ExternalLink, FileText, Globe2, Plane, Ship, ShieldCheck, Truck, Upload } from "lucide-react";
+import { BadgeCheck, Building2, CircleDot, ExternalLink, FileText, Globe2, Plane, Share2, Ship, ShieldCheck, Truck, Upload } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useMemo, useState } from "react";
 import { useFeedback, useProblemMessage } from "@/components/feedback/feedback";
 import { Badge, Button, Card, CardTitle, FieldError, Input, Label, Skeleton } from "@/components/ui/primitives";
 import { Link } from "@/i18n/navigation";
 import type { S } from "@/lib/api/browser";
-import { useBuyerVerification, useDocumentLink, useMakeOffer, useRespondOffer, useSaveShipment, useSeller, useSubmitBuyerVerification, useUploadOrderDocument } from "@/lib/api/market";
+import { useBuyerVerification, useDocumentLink, useMakeOffer, useRespondOffer, useRevokeTracking, useSaveShipment, useSeller, useShareTracking, useSubmitBuyerVerification, useUploadOrderDocument } from "@/lib/api/market";
+import type { TimelineEntry } from "@/lib/order-timeline";
 import { useMe } from "@/lib/api/queries";
 import { number, shortDate } from "@/lib/format";
 import { countryName, sortedCountries } from "@/lib/world-countries";
@@ -230,6 +231,7 @@ export function OrderTrade({ order, role }: { order: S["Order"]; role: "buyer" |
       {order.shipment || canShip ? <ShipmentCard order={order} editable={canShip} /> : null}
       {order.status !== "pending_payment" && order.status !== "cancelled" ? <Documents order={order} canUpload={role !== null} /> : null}
       {role !== "buyer" && order.buyer ? <BuyerTrust buyer={order.buyer} /> : null}
+      {role ? <ShareTracking order={order} /> : null}
     </div>
   );
 }
@@ -416,3 +418,74 @@ export function BusinessVerification() {
 }
 
 
+
+// ── Timeline (order page and shared tracking page) ──
+const ENTRY_ICON = { status: CircleDot, shipment: Ship, document: FileText } as const;
+
+/** Status changes, shipment updates and documents in one list, newest last. */
+export function OrderTimeline({ entries }: { entries: TimelineEntry[] }) {
+  const t = useTranslations("trade");
+  const tm = useTranslations("mp");
+  const locale = useLocale();
+  if (!entries.length) return <p className="text-sm text-muted-fg">{t("noUpdates")}</p>;
+  return (
+    <ol className="space-y-3 border-s-2 border-border ps-4 text-sm">
+      {entries.map((e, i) => {
+        const Icon = ENTRY_ICON[e.kind];
+        return (
+          <li key={i} className="relative">
+            <span aria-hidden className="absolute -start-[25px] top-0.5 flex size-4 items-center justify-center rounded-full bg-card text-brand"><Icon className="size-3.5" /></span>
+            <p className="font-medium">
+              {e.kind === "status" ? (tm.has(`status_${e.status}`) ? tm(`status_${e.status}` as "status_in_transit") : e.status.replace(/_/g, " "))
+                : e.kind === "shipment" ? t("tlShipment", { carrier: e.carrier, number: e.trackingNumber })
+                : t("tlDocument", { kind: t(`odoc_${e.documentKind}` as "odoc_other") })}
+            </p>
+            {e.kind === "shipment" && e.eta ? <p className="text-muted-fg">{t("tlEta", { date: shortDate(e.eta, locale, { day: "numeric", month: "short", year: "numeric" }) })}</p> : null}
+            {e.kind === "shipment" && e.note ? <p className="text-muted-fg">“{e.note}”</p> : null}
+            {e.kind === "status" && e.reason ? <p className="text-muted-fg">{e.reason}</p> : null}
+            <time dateTime={e.at} className="text-xs text-muted-fg">{new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" }).format(new Date(e.at))}</time>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+// ── Share a read-only tracking link ──
+export function ShareTracking({ order }: { order: S["Order"] }) {
+  const t = useTranslations("trade");
+  const share = useShareTracking(order.id!);
+  const revoke = useRevokeTracking(order.id!);
+  const fb = useFeedback();
+  const problem = useProblemMessage();
+  const locale = useLocale();
+  const path = order.trackingPath ?? null;
+  const url = path && typeof window !== "undefined" ? `${window.location.origin}/${locale}${path}` : null;
+  if (["pending_payment", "cancelled"].includes(order.status ?? "")) return null;
+  const copy = async () => {
+    if (!url) return;
+    try { await navigator.clipboard.writeText(url); fb.success(t("linkCopied")); } catch { fb.error(t("copyFailed")); }
+  };
+  const stop = async () => {
+    if (!(await fb.confirm({ title: t("stopSharingTitle"), description: t("stopSharingBody"), confirmLabel: t("stopSharing"), destructive: true }))) return;
+    revoke.mutate(undefined, { onSuccess: () => fb.success(t("sharingStopped")), onError: (x) => fb.error(problem(x as never)) });
+  };
+  return (
+    <Card className="space-y-2 text-sm">
+      <CardTitle className="flex items-center gap-2 text-base"><Share2 aria-hidden className="size-5 text-brand" />{t("shareTitle")}</CardTitle>
+      <p className="text-muted-fg">{t("shareBody")}</p>
+      {url ? (
+        <>
+          <Label htmlFor={`share-${order.id}`} className="sr-only">{t("shareTitle")}</Label>
+          <Input id={`share-${order.id}`} readOnly value={url} onFocus={(e) => e.currentTarget.select()} className="font-mono text-xs" />
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" onClick={() => void copy()}>{t("copyLink")}</Button>
+            <Button size="sm" variant="ghost" className="text-down" onClick={() => void stop()} disabled={revoke.isPending}>{t("stopSharing")}</Button>
+          </div>
+        </>
+      ) : (
+        <Button size="sm" variant="outline" onClick={() => share.mutate(undefined, { onError: (x) => fb.error(problem(x as never)) })} disabled={share.isPending}>{t("createLink")}</Button>
+      )}
+    </Card>
+  );
+}

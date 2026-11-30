@@ -25,7 +25,6 @@ interface Template { subject: string | null; body: string; provider_template: st
 export class Dispatcher {
   constructor(private db: Pool, private providers: Partial<Record<Channel, Provider>>, private deliverQueue: Queue, private log: Logger) {}
 
-  /** Locale fallback: exact → language → en. */
   async template(key: string, channel: string, locale: string): Promise<Template | null> {
     const lang = locale.split("-")[0]!;
     const r = await this.db.query<Template>(
@@ -34,7 +33,6 @@ export class Dispatcher {
     return r.rows[0] ?? null;
   }
 
-  /** Writes the in-app notification (idempotent on dedupeKey) and queues each external delivery. */
   async dispatch(j: DispatchJob): Promise<void> {
     const u = (await this.db.query<{ email: string | null; phone: string | null; locale: string | null; country_locale: string; deleted: boolean; categories: Record<string, string[]> | null;
       quiet_start: string | null; quiet_end: string | null; tz: string; whatsapp: string | null; sms_ok: boolean | null; wa_ok: boolean | null }>(
@@ -49,10 +47,7 @@ export class Dispatcher {
     if (!u || u.deleted) return;
 
     const locale = u.locale ?? u.country_locale;
-    const wanted = new Set(j.channels?.length ? j.channels : (u.categories?.[j.category] ?? DEFAULTS[j.category] ?? ["in_app"]));
-    // Category preferences can only narrow explicit channels (an alert asking for SMS still needs SMS enabled for price_alert).
-    const allowed = new Set(u.categories?.[j.category] ?? DEFAULTS[j.category] ?? ["in_app"]);
-    const channels = [...wanted].filter((c) => c === "in_app" || allowed.has(c) || j.channels?.includes(c));
+    const channels = pickChannels(j.channels, u.categories?.[j.category], DEFAULTS[j.category]);
 
     const inApp = await this.template(j.templateKey, "in_app", locale);
     const title = render(inApp?.subject ?? String(j.params.title ?? j.templateKey), j.params);
@@ -72,12 +67,10 @@ export class Dispatcher {
         `INSERT INTO notification_deliveries (notification_id, user_id, channel, provider, status, last_error) VALUES ($1,$2,$3,$4,$5,$6)
          ON CONFLICT (notification_id, channel) DO NOTHING RETURNING id`,
         [notificationId, j.userId, ch, provider?.name ?? "none", status, !dest ? "no_destination_or_consent" : !provider ? "provider_not_configured" : null]);
-      // Push, SMS and WhatsApp wait out quiet hours. Email is not intrusive, so it goes now.
       if (status === "queued" && d.rows[0]) await this.deliverQueue.add("deliver", { deliveryId: d.rows[0].id }, { delay: ch === "email" ? 0 : delay, jobId: `deliver_${d.rows[0].id}` });
     }
   }
 
-  /** Sends one delivery. Throws on transient errors so BullMQ retries with exponential backoff. */
   async deliver(j: DeliverJob, attemptsMade: number): Promise<void> {
     const d = (await this.db.query<{ id: string; channel: Channel; status: string; user_id: string; title: string; body: string; data: Record<string, unknown>; template_key: string | null; params: unknown }>(
       `SELECT d.id, d.channel, d.status, d.user_id, n.title, n.body, n.data, n.template_key, NULL AS params
@@ -124,7 +117,6 @@ export class Dispatcher {
     await this.db.query(`UPDATE notification_deliveries SET status = $2, last_error = $3 WHERE id = $1`, [id, status, err.slice(0, 500)]);
   }
 
-  /** Outbound SMS reply (two-way SMS / commands). */
   async sendSms(j: { to: string; body: string }): Promise<void> {
     const provider = this.providers.sms;
     if (!provider) throw new PermanentError("No sms provider configured");
@@ -137,7 +129,13 @@ export class Dispatcher {
     const tpl = await this.template(`otp.${j.purpose}`, j.channel, j.locale) ?? await this.template("otp.login", j.channel, j.locale);
     const body = render(tpl?.body ?? "Your AgriPrice code is {{code}}. It expires in 10 minutes.", { code: j.code });
     await provider.send({ to: j.destination, subject: tpl?.subject ?? "Your AgriPrice code", body });
-    // Never log the code or full destination.
     this.log.info({ channel: j.channel, purpose: j.purpose, to: j.destination.replace(/.(?=.{3})/g, "•") }, "otp sent");
   }
+}
+
+
+export function pickChannels(requested: string[] | undefined, userSetting: string[] | undefined, defaults: string[] | undefined): string[] {
+  const wanted = requested?.length ? requested : (userSetting ?? defaults ?? ["in_app"]);
+  const out = wanted.filter((c) => c === "in_app" || !userSetting || userSetting.includes(c));
+  return [...new Set(["in_app", ...out])];
 }

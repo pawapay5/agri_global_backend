@@ -2567,6 +2567,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/marketplace/orders/{id}/tracking-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create (or return) a read-only tracking link for the buyer, seller or an admin to share. Allowed once the order is paid. */
+        post: operations["market_order_tracking_link_create"];
+        /** Stop sharing; the old link stops working. */
+        delete: operations["market_order_tracking_link_revoke"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/track/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Shared tracking page data: status, trade terms, goods, shipment and a timeline. No prices, addresses, contact details, documents or notes. */
+        get: operations["public_order_tracking"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/marketplace/cart": {
         parameters: {
             query?: never;
@@ -4984,6 +5019,65 @@ export interface components {
             reviewedBy?: null | string;
             rejectionReason?: null | string;
         };
+        PublicTracking: {
+            /** @example ABCDEF12 */
+            reference: string;
+            status: components["schemas"]["OrderStatus"];
+            /** Format: date-time */
+            placedAt: string;
+            trade: {
+                /** @enum {string} */
+                type?: "domestic" | "export";
+                incoterm?: null | string;
+                /** @example NL */
+                destinationCountry?: null | string;
+                /** @example Rotterdam */
+                destinationPort?: null | string;
+            };
+            seller: {
+                /** @example Kofi Farms */
+                displayName?: null | string;
+                /** @example GH */
+                country?: null | string;
+            };
+            items: {
+                /**
+                 * @example Shea nuts
+                 * @example grade A
+                 */
+                title: string;
+                /** @example 5000 */
+                quantity: string;
+                /** @example kg */
+                unit: string;
+            }[];
+            shipment: null | {
+                /** @enum {string} */
+                mode?: "sea" | "air" | "road" | "courier";
+                /** @example Maersk */
+                carrier?: string;
+                /** @example MSKU1234567 */
+                trackingNumber?: string;
+                /** Format: uri */
+                trackingUrl?: null | string;
+                /** Format: date */
+                departedAt?: null | string;
+                /** Format: date */
+                eta?: null | string;
+            };
+            timeline: {
+                /** @enum {string} */
+                kind: "status" | "shipment" | "document";
+                /** Format: date-time */
+                at: string;
+                status?: string;
+                carrier?: string;
+                trackingNumber?: string;
+                /** Format: date */
+                eta?: null | string;
+                documentKind?: string;
+            }[];
+        };
         KycApplication: {
             /** Format: uuid */
             userId: string;
@@ -5345,6 +5439,11 @@ export interface components {
             disputeId?: string | null;
             /** Format: date-time */
             createdAt?: string;
+            /**
+             * @description Set while a tracking link is being shared
+             * @example /track/Xk3mP9qL2vR7tY5wZ8aB1cD4
+             */
+            trackingPath?: null | string;
             trade?: {
                 /** @enum {string} */
                 type?: "domestic" | "export";
@@ -10483,6 +10582,77 @@ export interface operations {
             };
             409: components["responses"]["Problem"];
             422: components["responses"]["Problem"];
+        };
+    };
+    market_order_tracking_link_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Link */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @example Xk3mP9qL2vR7tY5wZ8aB1cD4 */
+                        token: string;
+                        /** @example /track/Xk3mP9qL2vR7tY5wZ8aB1cD4 */
+                        path: string;
+                    };
+                };
+            };
+            409: components["responses"]["Problem"];
+        };
+    };
+    market_order_tracking_link_revoke: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Revoked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    public_order_tracking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Tracking */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicTracking"];
+                };
+            };
+            404: components["responses"]["Problem"];
         };
     };
     market_cart_get: {
