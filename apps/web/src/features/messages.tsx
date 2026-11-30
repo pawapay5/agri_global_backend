@@ -10,6 +10,8 @@ import { Link } from "@/i18n/navigation";
 import type { S } from "@/lib/api/browser";
 import { useBlockUser, useConversations, useMarkConversationRead, useMessages, useSendImage, useSendMessage } from "@/lib/api/market";
 import { useMe } from "@/lib/api/queries";
+import { newId } from "@/lib/ids";
+import { useRealtime } from "@/lib/realtime";
 import { absoluteTime, money, relativeTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { IMAGE_ACCEPT, isHttp, MAX_UPLOAD_MB, tooBig } from "./market-common";
@@ -23,8 +25,8 @@ export function otherMember(c: Pick<Conversation, "members">, meId: string | und
 }
 
 /**
- * /app/messages and /app/messages/[id] (no mockup). Two panes on large screens, one on phones. Messages poll
- * while the tab is visible; the realtime socket is an open question (see the step report).
+ * /app/messages and /app/messages/[id] (no mockup). Two panes on large screens, one on phones. New messages, read
+ * receipts, presence and "typing…" arrive live over the realtime socket (lib/realtime); polling is the fallback.
  */
 export function Messages({ selectedId }: { selectedId?: string }) {
   const t = useTranslations("msg");
@@ -97,6 +99,8 @@ function Thread({ id }: { id: string }) {
   const send = useSendMessage(id);
   const sendImage = useSendImage(id);
   const markRead = useMarkConversationRead();
+  const live = useRealtime();
+  const othersTyping = live.typing(id).filter((u) => u !== me.data?.id).length > 0;
   const block = useBlockUser();
   const [text, setText] = useState("");
   const [pending, setPending] = useState<Pending[]>([]);
@@ -121,7 +125,7 @@ function Thread({ id }: { id: string }) {
     e.preventDefault();
     const body = text.trim().slice(0, 4000);
     if (!body) return;
-    const p = { clientId: crypto.randomUUID(), body, failed: false };
+    const p = { clientId: newId(), body, failed: false };
     setPending((s) => [...s, p]);
     setText("");
     deliver(p);
@@ -146,7 +150,7 @@ function Thread({ id }: { id: string }) {
         <div className="min-w-0 flex-1">
           <h2 className="truncate font-semibold">{other?.name ?? t("someone")}</h2>
           <p className="text-xs text-muted-fg">
-            {other?.online ? t("online") : null}
+            {othersTyping ? <span className="text-brand">{t("typing")}</span> : other?.online ? t("online") : null}
             {conv?.listingId ? <Link href={`/app/marketplace/${conv.listingId}`} className="ms-1 text-brand hover:underline">{t("openListing")}</Link> : null}
             {conv?.orderId ? <Link href={`/app/marketplace/orders/${conv.orderId}`} className="ms-1 text-brand hover:underline">{t("openOrder")}</Link> : null}
           </p>
@@ -183,7 +187,7 @@ function Thread({ id }: { id: string }) {
           {sendImage.isPending ? <Loader2 className="size-5 animate-spin" /> : <ImagePlus className="size-5" />}<span className="sr-only">{t("attach")}</span>
         </label>
         <label htmlFor={`txt-${id}`} className="sr-only">{t("placeholder")}</label>
-        <textarea id={`txt-${id}`} value={text} onChange={(e) => setText(e.target.value)} rows={1} maxLength={4000} placeholder={t("placeholder")}
+        <textarea id={`txt-${id}`} value={text} onChange={(e) => { setText(e.target.value); if (e.target.value.trim()) live.sendTyping(id); }} rows={1} maxLength={4000} placeholder={t("placeholder")}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }}
           className="max-h-32 min-h-11 flex-1 resize-none rounded-xl border border-border bg-background px-3 py-2.5 text-sm" />
         <Button type="submit" size="sm" className="h-11" disabled={!text.trim()} aria-label={t("send")}><Send className="size-4 rtl:-scale-x-100" /></Button>

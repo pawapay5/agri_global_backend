@@ -18,11 +18,22 @@ function signInHosts(enabled: Record<keyof typeof PROVIDERS, boolean>) {
   return { script: on.flatMap((p) => p.script), frame: on.flatMap((p) => p.frame), connect: on.flatMap((p) => p.connect) };
 }
 
-export function buildCsp({ nonce, dev = process.env.NODE_ENV !== "production", https = !dev, providers = CONFIGURED }: {
-  nonce?: string; dev?: boolean; https?: boolean; providers?: Record<keyof typeof PROVIDERS, boolean>;
+/** The API's public origin over http(s) and ws(s): the live messaging socket connects there directly. */
+export function realtimeConnect(raw: string | undefined): string[] {
+  try {
+    const u = new URL(raw ?? "");
+    if (u.protocol !== "https:" && u.protocol !== "http:") return [];
+    return [u.origin, `${u.protocol === "https:" ? "wss:" : "ws:"}//${u.host}`];
+  } catch {
+    return [];
+  }
+}
+
+export function buildCsp({ nonce, dev = process.env.NODE_ENV !== "production", https = !dev, providers = CONFIGURED, apiPublicUrl = process.env.NEXT_PUBLIC_API_PUBLIC_URL }: {
+  nonce?: string; dev?: boolean; https?: boolean; providers?: Record<keyof typeof PROVIDERS, boolean>; apiPublicUrl?: string;
 } = {}): string {
   const SIGN_IN = signInHosts(providers);
-  const extraConnect = (process.env.CSP_CONNECT_SRC ?? "").split(/[\s,]+/).filter(Boolean);
+  const extraConnect = [...realtimeConnect(apiPublicUrl), ...(process.env.CSP_CONNECT_SRC ?? "").split(/[\s,]+/).filter(Boolean)];
   const script = nonce
     ? [`'nonce-${nonce}'`, `'${THEME_SCRIPT_HASH}'`, "'strict-dynamic'", "'self'", ...SIGN_IN.script]
     : ["'self'", "'unsafe-inline'", ...SIGN_IN.script];

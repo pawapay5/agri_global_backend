@@ -1,6 +1,7 @@
 "use client";
 import createClient, { type Middleware } from "openapi-fetch";
 import { CSRF_HEADER, readCsrfCookie } from "@/lib/security/csrf";
+import { newId } from "@/lib/ids";
 import type { components, paths } from "./schema";
 
 export type S = components["schemas"];
@@ -47,4 +48,4 @@ export async function unwrap<T>(p: Promise<{ data?: T; error?: unknown; response
   return data as T;
 }
 
-export function idempotencyKey() { return crypto.randomUUID(); }
+export function idempotencyKey() { return newId(); }

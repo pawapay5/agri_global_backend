@@ -18,6 +18,7 @@ import { REDIS } from "../../common/redis/redis.module";
 import { PagedQuery } from "../geo/geo.dto";
 import { MarketplaceModule } from "../marketplace/marketplace.module";
 import { MessagingService } from "./messaging.service";
+import { issueTicket, redeemTicket, TICKET_SESSION_MS } from "./realtime-ticket";
 
 class ConversationCreateDto { @IsUUID() userId: string; @IsOptional() @IsUUID() listingId?: string; @IsOptional() @IsUUID() orderId?: string }
 class OfferPart { @IsOptional() @IsUUID() listingId?: string; @IsString() @MaxLength(20) quantity: string; @IsString() @MaxLength(20) pricePerUnit: string }
@@ -40,7 +41,11 @@ class AbuseReportDto {
 @ApiBearerAuth()
 @Controller("v1")
 export class MessagingController {
-  constructor(private readonly m: MessagingService, private readonly sql: Sql, private readonly audit: AuditService) {}
+  constructor(private readonly m: MessagingService, private readonly sql: Sql, private readonly audit: AuditService, @Inject(REDIS) private readonly redis: Redis) {}
+
+  /** One-time, 60-second ticket for the realtime socket (the browser never sees the access token). */
+  @Post("realtime/ticket") @HttpCode(200) @ApiOperation({ operationId: "messaging_realtime_ticket" })
+  ticket(@CurrentUser() u: AuthUser) { return issueTicket(this.redis, u); }
 
   @Get("conversations") @ApiOperation({ operationId: "messaging_conversations_list" })
   list(@CurrentUser() u: AuthUser, @Query() q: PagedQuery) { return this.m.list(u, q); }
@@ -94,21 +99,35 @@ export class RealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGa
     const io = (nsp as unknown as { server: Server }).server ?? nsp;
     io.adapter(createAdapter(this.redis.duplicate(), this.redis.duplicate()));
     this.m.emit = (room, event, data) => this.server.to(room).emit(event, data);
+    // A new conversation: put both people's open sockets (on any API replica) in its room straight away.
+    this.m.join = (userIds, conversationId) => { for (const u of userIds) this.server.in(`user:${u}`).socketsJoin(`conv:${conversationId}`); };
   }
 
   private user(s: Socket): AuthUser { return s.data.user as AuthUser; }
 
   async handleConnection(s: Socket) {
     try {
-      const token = (s.handshake.auth?.token as string | undefined) ?? s.handshake.headers.authorization?.replace(/^Bearer /, "");
-      if (!token) throw new Error("no token");
-      const u = await this.tokens.verifyAccess(token);
-      const revokedBefore = Number(await this.redis.get(revokedBeforeKey(u.id)));
-      if (revokedBefore && u.iat < revokedBefore) throw new Error("revoked");
+      let u: AuthUser;
+      let endsAt: number;
+      if (s.handshake.auth?.ticket) {
+        // Web app: a one-time ticket from POST /v1/realtime/ticket (its access token stays in an httpOnly cookie).
+        const t = await redeemTicket(this.redis, s.handshake.auth.ticket);
+        if (!t) throw new Error("bad ticket");
+        u = t;
+        endsAt = Date.now() + TICKET_SESSION_MS;
+      } else {
+        // Mobile/API clients: the access token itself.
+        const token = (s.handshake.auth?.token as string | undefined) ?? s.handshake.headers.authorization?.replace(/^Bearer /, "");
+        if (!token) throw new Error("no token");
+        const a = await this.tokens.verifyAccess(token);
+        const revokedBefore = Number(await this.redis.get(revokedBeforeKey(a.id)));
+        if (revokedBefore && a.iat < revokedBefore) throw new Error("revoked");
+        u = a;
+        endsAt = (JSON.parse(Buffer.from(token.split(".")[1]!, "base64url").toString()).exp as number) * 1000;
+      }
       s.data.user = { id: u.id, role: u.role, country: u.country, deviceId: u.deviceId, orgId: u.orgId };
-      // Access tokens last 15 min: disconnect when this one expires so the client reconnects with a fresh token.
-      const exp = JSON.parse(Buffer.from(token.split(".")[1]!, "base64url").toString()).exp as number;
-      setTimeout(() => s.disconnect(true), Math.max(0, exp * 1000 - Date.now()));
+      // Disconnect when the credential runs out so the client reconnects with a fresh one.
+      setTimeout(() => s.disconnect(true), Math.max(0, endsAt - Date.now()));
       await s.join(`user:${u.id}`);
       const convs = await this.m.memberConversations(u.id);
       for (const c of convs) await s.join(`conv:${c.conversation_id}`);

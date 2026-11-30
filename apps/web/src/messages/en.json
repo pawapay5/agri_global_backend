@@ -1100,7 +1100,8 @@
     "unblocked": "{name} is unblocked.",
     "safety": "Keep payments in AgriPrice. Paying outside the app means your money isn't held safely until delivery.",
     "back": "All conversations",
-    "noMessages": "No messages yet. Say hello."
+    "noMessages": "No messages yet. Say hello.",
+    "typing": "typing…"
   },
   "rpt": {
     "title": "Report this {what}",
