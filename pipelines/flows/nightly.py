@@ -71,7 +71,8 @@ def train_predict(country: str, promote: str) -> dict:
                        headers={"Authorization": f"Bearer {os.environ['ML_SERVICE_TOKEN']}"}, timeout=4 * 3600)
         if r.status_code == 409:
             return {"skipped": "training already running"}
-        r.raise_for_status()
+        if r.status_code >= 400:  # show the ml service's own explanation, not just the status code
+            raise RuntimeError(f"ml service returned {r.status_code}: {r.text[:600]}")
         return r.json()
     from agriprice_ml import train  # local development only: heavy ML deps aren't in the pipelines image
     return train.run(country, promote)  # writes forecasts + explanations and notifies the API
