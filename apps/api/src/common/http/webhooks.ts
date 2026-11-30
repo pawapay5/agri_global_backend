@@ -43,14 +43,6 @@ export function verifyWebhook(provider: string, req: RawRequest): void {
       if (!key || !got || !safeEqual(key, got)) fail();
       return;
     }
-    case "twilio": {
-      const token = env.TWILIO_AUTH_TOKEN; const sig = req.header("x-twilio-signature");
-      if (!token || !sig) fail("signature_missing");
-      const params = req.body as Record<string, string>;
-      const data = `${env.API_PUBLIC_URL}${req.originalUrl}` + Object.keys(params).sort().map((k) => k + params[k]).join("");
-      if (!safeEqual(createHmac("sha1", token!).update(data).digest("base64"), sig!)) fail();
-      return;
-    }
     default:
       throw AppError.notFound("provider");
   }

@@ -28,8 +28,15 @@ export function LoginForm({ defaultCountry }: { defaultCountry: string }) {
   const err = (p: { code: string; detail?: string }) => feedback.error(problem(p));
   // Phone or social sign-in can create the account: new users go through first-run setup.
   // Staff land in the admin console unless they were sent here from a specific page.
-  const done = (status: string, isNewUser = false, role?: string | null) =>
-    status === "mfa_required" ? setStep("mfa") : window.location.assign(landingAfterSignIn({ next: nextParam, locale, role, isNewUser }));
+  // An unverified email gets no session: a code was just emailed, so confirm it on the verify page.
+  const done = (status: string, isNewUser = false, role?: string | null, email?: string) => {
+    if (status === "mfa_required") return setStep("mfa");
+    if (status === "verification_required") {
+      const q = new URLSearchParams({ email: email ?? "", ...(nextParam ? { next: nextParam } : {}) });
+      return window.location.assign(`/${locale}/verify?${q}`);
+    }
+    window.location.assign(landingAfterSignIn({ next: nextParam, locale, role, isNewUser }));
+  };
 
   const emailForm = useForm({ resolver: zodResolver(emailSchema) });
   const phoneForm = useForm({ resolver: zodResolver(phoneSchema) });
@@ -37,7 +44,7 @@ export function LoginForm({ defaultCountry }: { defaultCountry: string }) {
 
   const onEmail = emailForm.handleSubmit(async (v) => {
     const r = await bff("login", v);
-    if (r.ok) done(r.data.status, r.data.isNewUser, r.data.user?.role); else err(r.problem);
+    if (r.ok) done(r.data.status, r.data.isNewUser, r.data.user?.role, v.email); else err(r.problem);
   });
   const onPhone = phoneForm.handleSubmit(async (v) => {
     const r = await bff("otp-request", { channel: "sms", destination: v.phone, purpose: "login", locale });

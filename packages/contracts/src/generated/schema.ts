@@ -45,7 +45,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Register with email and password. Sends an email verification OTP. */
+        /** Register with email and password. Sends a 6-digit email verification code and returns status verification_required with no tokens: the account can't sign in until the code is confirmed (POST /v1/auth/otp/verify, purpose verify_email). */
         post: operations["auth_register"];
         delete?: never;
         options?: never;
@@ -62,7 +62,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Email + password login. Returns tokens, or an MFA challenge when TOTP is enabled. */
+        /** Email + password login. Returns tokens, or an MFA challenge when TOTP is enabled. If the email isn't verified yet it returns status verification_required with no tokens and emails a new code. */
         post: operations["auth_login"];
         delete?: never;
         options?: never;
@@ -96,7 +96,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Verify an OTP (max 5 attempts). For purpose=login this signs the user in, creating the account if needed. */
+        /** Verify an OTP (max 5 attempts). For purpose=login this signs the user in, creating the account if needed. For purpose=verify_email without a session (a new or unverified account), it marks the email verified and signs the user in. */
         post: operations["auth_otp_verify"];
         delete?: never;
         options?: never;
@@ -8222,7 +8222,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                provider: "africastalking" | "twilio" | "postmark" | "ses" | "whatsapp";
+                provider: "africastalking" | "postmark" | "ses" | "whatsapp";
             };
             cookie?: never;
         };
@@ -9761,7 +9761,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                provider: "africastalking" | "twilio";
+                provider: "africastalking";
             };
             cookie?: never;
         };

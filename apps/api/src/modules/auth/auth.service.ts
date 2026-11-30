@@ -93,7 +93,8 @@ export class AuthService {
     if (dto.locale) await this.db.insert(userPreferences).values({ userId: u.id, locale: dto.locale }).onConflictDoNothing();
     await this.audit.record({ actorId: u.id, action: "auth.register", data: { method: "password" } }, client);
     await this.sendOtp("email", u.email!, "verify_email", dto.locale ?? "en").catch(() => undefined);
-    return this.signIn(u, dto.device, client, true);
+    // No session until the email is confirmed: the code signs them in (verifyOtp, purpose verify_email).
+    return { status: "verification_required", isNewUser: true };
   }
 
   async login(dto: LoginDto, client: ClientMeta): Promise<AuthResult> {
@@ -110,6 +111,12 @@ export class AuthService {
     }
     await this.redis.del(this.failKey(dto.email));
     if (needsRehash(u.passwordHash!)) await this.usersRepo.update(u.id, { passwordHash: await hashPassword(dto.password) });
+    if (u.email && !u.emailVerifiedAt) {
+      // Right password, unconfirmed email: no session. Send a fresh code (the OTP cooldown stops repeats) and ask for it.
+      await this.sendOtp("email", u.email, "verify_email", "en").catch(() => undefined);
+      await this.audit.record({ actorId: u.id, action: "auth.login.verification_required" }, client);
+      return { status: "verification_required" };
+    }
     return this.afterFirstFactor(u, dto.device, client);
   }
 
@@ -121,6 +128,16 @@ export class AuthService {
 
   async verifyOtp(dto: OtpVerifyDto, client: ClientMeta, current: AuthUser | null): Promise<AuthResult> {
     const dest = await this.otp.verify(dto.purpose, dto.channel, dto.destination, dto.code);
+
+    if (dto.purpose === "verify_email" && !current) {
+      // A new or unverified account confirming its email: the code proves the address, so this also signs them in.
+      let u = await this.usersRepo.byEmail(dest);
+      if (!u) throw AppError.badRequest("otp_invalid");
+      const isNew = !u.lastLoginAt;
+      if (!u.emailVerifiedAt) u = await this.usersRepo.update(u.id, { emailVerifiedAt: new Date() });
+      await this.audit.record({ actorId: u.id, action: "auth.verify_email" }, client);
+      return this.afterFirstFactor(u, dto.device, client, isNew);
+    }
 
     if (dto.purpose === "verify_email" || dto.purpose === "verify_phone") {
       if (!current) throw AppError.unauthorized("token_missing", "Sign in to verify contact details");

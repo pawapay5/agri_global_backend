@@ -108,7 +108,7 @@
     "signup": "Créer un compte",
     "or": "ou continuer avec",
     "verifyTitle": "Vérifiez votre e-mail",
-    "verifyBody": "Nous avons envoyé un code à 6 chiffres à {destination}",
+    "verifyBody": "Nous avons envoyé un code à 6 chiffres à {destination}. Saisissez-le pour confirmer votre e-mail et vous connecter.",
     "verify": "Vérifier",
     "errors": {
       "upstream_unavailable": "Le service AgriPrice est momentanément injoignable. Veuillez réessayer dans un instant.",

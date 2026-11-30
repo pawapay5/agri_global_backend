@@ -113,7 +113,7 @@
     "haveAccount": "Already have an account?",
     "terms": "I agree to the Terms of Service and Privacy Policy",
     "verifyTitle": "Verify your email",
-    "verifyBody": "We've sent a 6-digit code to {destination}",
+    "verifyBody": "We’ve sent a 6-digit code to {destination}. Enter it to confirm your email and sign in.",
     "verify": "Verify",
     "resend": "Resend",
     "resendIn": "Resend in {seconds}s",

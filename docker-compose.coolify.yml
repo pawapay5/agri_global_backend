@@ -27,9 +27,20 @@ x-backend-env: &backend-env
   CLAMAV_PORT: "3310"
   SEARCH_PROVIDER: postgres
   EMAIL_PROVIDER: ${EMAIL_PROVIDER:-smtp}
-  SMTP_URL: ${SMTP_URL:?SMTP connection string for transactional email, e.g. smtps://user:pass@smtp.example.com:465}
-  EMAIL_FROM: ${EMAIL_FROM:?Sender, e.g. "AgriPrice <no-reply@your-domain>"}
-  SMS_PROVIDER: ${SMS_PROVIDER:-log}
+  # Email (sign-up codes, password resets, alerts). Either SMTP_HOST + SMTP_PORT + SMTP_USERNAME + SMTP_PASSWORD
+  # (e.g. Gmail: smtp.gmail.com, 465, an app password) or one SMTP_URL. Sign-in needs a verified email, so set one.
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-465}
+  SMTP_USERNAME: ${SMTP_USERNAME:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  SMTP_FROM: ${SMTP_FROM:-}
+  SMTP_URL: ${SMTP_URL:-}
+  # Sender shown on emails; defaults to "AgriPrice <SMTP_FROM>". Gmail only sends as the signed-in account.
+  EMAIL_FROM: ${EMAIL_FROM:-}
+  # SMS: mNotify is used when MNOTIFY_API_KEY is set (sender id must be registered on the mNotify account, max 11 chars).
+  SMS_PROVIDER: ${SMS_PROVIDER:-}
+  MNOTIFY_API_KEY: ${MNOTIFY_API_KEY:-}
+  MNOTIFY_SENDER_ID: ${MNOTIFY_SENDER_ID:-AgriPrice}
   AT_USERNAME: ${AT_USERNAME:-}
   AT_API_KEY: ${AT_API_KEY:-}
   AT_SENDER_ID: ${AT_SENDER_ID:-}
@@ -47,9 +58,6 @@ x-backend-env: &backend-env
   FACEBOOK_APP_SECRET: ${FACEBOOK_APP_SECRET:-}
   POSTMARK_TOKEN: ${POSTMARK_TOKEN:-}
   AWS_SES_REGION: ${AWS_SES_REGION:-}
-  TWILIO_ACCOUNT_SID: ${TWILIO_ACCOUNT_SID:-}
-  TWILIO_AUTH_TOKEN: ${TWILIO_AUTH_TOKEN:-}
-  TWILIO_FROM: ${TWILIO_FROM:-}
   FCM_PROJECT_ID: ${FCM_PROJECT_ID:-}
   FCM_SERVICE_ACCOUNT_JSON: ${FCM_SERVICE_ACCOUNT_JSON:-}
   WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}

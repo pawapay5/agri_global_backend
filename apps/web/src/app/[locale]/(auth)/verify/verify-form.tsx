@@ -4,7 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useFeedback, useProblemMessage } from "@/components/feedback/feedback";
 import { Button } from "@/components/ui/primitives";
-import { bff } from "@/lib/auth/client";
+import { bff, landingAfterSignIn } from "@/lib/auth/client";
 
 const LEN = 6;
 
@@ -12,7 +12,9 @@ const LEN = 6;
 export function VerifyForm() {
   const t = useTranslations("auth");
   const locale = useLocale();
-  const email = useSearchParams().get("email") ?? "";
+  const params = useSearchParams();
+  const email = params.get("email") ?? "";
+  const next = params.get("next");
   const [digits, setDigits] = useState<string[]>(Array(LEN).fill(""));
   const [cooldown, setCooldown] = useState(30);
   const feedback = useFeedback();
@@ -37,9 +39,11 @@ export function VerifyForm() {
     setBusy(true);
     const r = await bff("otp-verify", { channel: "email", destination: email, purpose: "verify_email", code: digits.join("") });
     setBusy(false);
-    // New accounts go through first-run setup; it can be skipped.
-    if (r.ok) window.location.assign(`/${locale}/app/onboarding`);
-    else feedback.error(problem(r.problem));
+    if (!r.ok) { feedback.error(problem(r.problem)); return; }
+    // The code confirms the email and signs you in: new accounts go through first-run setup (it can be skipped).
+    // With two-step sign-in switched on, finish signing in with the password and authenticator code.
+    if (r.data?.status === "mfa_required") { window.location.assign(`/${locale}/login${next ? `?next=${encodeURIComponent(next)}` : ""}`); return; }
+    window.location.assign(landingAfterSignIn({ next, locale, role: r.data?.user?.role, isNewUser: r.data?.isNewUser }));
   };
 
   const resend = async () => {

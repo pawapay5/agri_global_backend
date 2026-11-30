@@ -104,9 +104,6 @@ export class NotificationsService {
     const b = req.body as Record<string, any>;
     const updates: { id: string; status: string; error?: string }[] = [];
     switch (provider) {
-      case "twilio":
-        updates.push({ id: b.MessageSid, status: mapStatus(b.MessageStatus), error: b.ErrorCode });
-        break;
       case "africastalking":
         updates.push({ id: b.id, status: mapStatus(b.status), error: b.failureReason });
         break;
@@ -136,15 +133,6 @@ export class NotificationsService {
 
   private verify(provider: string, req: Request & { rawBody?: Buffer }) {
     const env = process.env;
-    if (provider === "twilio") {
-      const token = env.TWILIO_AUTH_TOKEN; const sig = req.header("x-twilio-signature");
-      if (!token || !sig) throw AppError.unauthorized("signature_missing");
-      const url = `${env.API_PUBLIC_URL}${req.originalUrl}`;
-      const params = req.body as Record<string, string>;
-      const data = url + Object.keys(params).sort().map((k) => k + params[k]).join("");
-      if (!safeEqual(createHmac("sha1", token).update(data).digest("base64"), sig)) throw AppError.unauthorized("signature_invalid");
-      return;
-    }
     if (provider === "whatsapp") {
       const secret = env.WHATSAPP_APP_SECRET; const sig = req.header("x-hub-signature-256");
       if (!secret || !sig || !req.rawBody) throw AppError.unauthorized("signature_missing");
