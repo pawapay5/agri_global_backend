@@ -140,6 +140,14 @@ def _json(v) -> str:
     return json.dumps(_finite(v), default=str, allow_nan=False)
 
 
+def production_metrics(conn, country: str) -> dict:
+    """Backtest metrics of the country's production model (decides which horizons it may publish)."""
+    with conn.cursor() as cur:
+        cur.execute("SELECT metrics FROM model_versions WHERE name = 'price-quantile-gbm' AND status = 'production' AND version LIKE %s", (f"%-{country.lower()}",))
+        r = cur.fetchone()
+    return (r[0] or {}) if r else {}
+
+
 def save_run(conn, *, country: str, currency: str, version: str, mlflow_run_id: str | None, features: list[str], params: dict, metrics: dict,
              per_series: pd.DataFrame, forecasts: list[dict], promote: bool, card: dict, write_forecasts: bool) -> str:
     with conn.transaction(), conn.cursor() as cur:

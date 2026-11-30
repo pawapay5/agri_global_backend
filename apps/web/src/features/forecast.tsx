@@ -129,7 +129,11 @@ export function ForecastView({ commodityId, embedded = false }: { commodityId: s
                     <QueryState q={explanation} skeleton={<Skeleton className="h-48" />}>
                       {(e) => <ShapBars features={e.features} insight={e.insight.text} featureLabel={featureLabel} />}
                     </QueryState>
-                  ) : <p className="text-sm text-muted-fg">{tc("unavailableHorizon")}</p>}
+                  ) : (
+                    <p className="text-sm text-muted-fg">
+                      {tc("unavailableHorizon")}{sel?.reason && t.has(`app.reasons.${sel.reason}`) ? `. ${t(`app.reasons.${sel.reason}` as "app.reasons.no_forecast")}` : ""}
+                    </p>
+                  )}
                 </Card>
               </div>
             );

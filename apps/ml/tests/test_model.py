@@ -8,7 +8,7 @@ from fastapi import HTTPException
 from agriprice_ml import HORIZON_WEEKS
 from agriprice_ml.app import verify_admin_jwt
 from agriprice_ml.features import FEATURES, add_target_encoding, build_features, nearby_spread
-from agriprice_ml.model import (beats_baseline, confidence_label, enforce_monotone, fit_all, global_metrics, guardrails, insight_key, model_card,
+from agriprice_ml.model import (beats_baseline, confidence_label, winning_horizons, enforce_monotone, fit_all, global_metrics, guardrails, insight_key, model_card,
                                 rolling_origin_cv, seasonal_naive, series_metrics, top_contributions)
 from agriprice_ml.store import regularise
 from agriprice_ml.train import predict_series, withheld_series
@@ -95,6 +95,14 @@ def test_promotion_gate():
     assert not beats_baseline({})
 
 
+def test_horizons_are_published_only_where_the_model_beats_last_year():
+    # The real run on 30 Nov: better a month ahead, worse at 3 and 6 months.
+    m = {"mape_h1": 5.46, "baseline_mape_h1": 9.20, "mape_h3": 25.81, "baseline_mape_h3": 9.20, "mape_h6": 25.28, "baseline_mape_h6": 9.20}
+    assert not beats_baseline(m)            # the old all-or-nothing average said no
+    assert winning_horizons(m) == [1]       # per horizon: publish one month ahead only
+    assert winning_horizons({}) == [] and winning_horizons({"mape_h1": 5.0}) == []
+
+
 def test_helpers():
     assert confidence_label(15, 8) == "high" and confidence_label(15, None) == "medium"
     a, b, c = enforce_monotone(np.array([0.2]), np.array([0.0]), np.array([0.1]))
@@ -126,6 +134,17 @@ def test_cv_predict_and_guardrails_end_to_end(panel):
             assert h["p10"] <= h["p50"] <= h["p90"]
             assert 1 <= len(h["features"]) <= 7
             assert h["mape"] is None or h["mape"] <= 25
+    # Only one month allowed: 3 and 6 months are withheld with the reason, the rest is unchanged.
+    only1 = {o["market_id"]: o for o in predict_series(f, models, m, as_of=WEEKS[-1] + pd.Timedelta(days=2), allowed=[1])}
+    for o in only1.values():
+        assert all(h["h"] == 1 for h in o["horizons"])
+        assert o["suppression"]["3"] in ("model_below_baseline", "backtest_mape_above_25") and o["suppression"]["6"] in ("model_below_baseline", "backtest_mape_above_25")
+        if not o["horizons"] and not [r for r in o["suppression"]["run"] if r in ("insufficient_history", "stale_data")]:
+            assert o["status"] == "insufficient_data" and o["suppression"]["run"]
+    assert [o for o in only1.values() if o["status"] == "available"]
+    none = predict_series(f, models, m, as_of=WEEKS[-1] + pd.Timedelta(days=2), allowed=[])
+    healthy = [o for o in none if o["market_id"] not in ("mkt7", "mkt8")]
+    assert healthy and all(o["status"] == "insufficient_data" and "model_below_baseline" in o["suppression"]["run"] for o in healthy)
     card = model_card(version="v", country="GH", panel=full, metrics=gm, promoted=True, n_forecasts=len(out), n_suppressed=2)
     assert card["guardrails"]["minHistoryWeeks"] == 26 and card["evaluation"]["mape_h1"] == gm["mape_h1"]
 

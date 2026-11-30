@@ -4057,7 +4057,7 @@ export interface components {
              * @description Why this horizon is withheld
              * @enum {string|null}
              */
-            reason?: "backtest_mape_above_25" | null;
+            reason?: "backtest_mape_above_25" | "model_below_baseline" | null;
             /** Format: date */
             targetDate: string;
             p10: null | string;
