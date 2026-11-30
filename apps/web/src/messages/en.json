@@ -219,7 +219,11 @@
       "registration_doc_required": "Add your company registration certificate.",
       "file_type": "Use a PDF, JPEG, PNG or WebP file.",
       "upstream_timeout": "That's taking longer than expected. Please try again in a moment.",
-      "csv_empty": "The file has no rows."
+      "csv_empty": "The file has no rows.",
+      "upload_too_many_files": "Too many files were sent. Try again; if it keeps happening, tell support.",
+      "upload_unexpected_field": "The upload didn't match this form. Refresh the page and try again.",
+      "file_too_large": "That file is too large. Files must be 10 MB or smaller.",
+      "upload_invalid": "The upload couldn't be read. Try again with fewer or smaller files."
     },
     "passwordUpdated": "Password updated. You can now sign in.",
     "codeResent": "We've sent you a new code.",

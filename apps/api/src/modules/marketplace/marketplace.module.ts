@@ -24,6 +24,8 @@ import { OrdersService } from "./orders.service";
 const DEC = /^\d{1,12}(\.\d{1,4})?$/;
 const LISTING_STATUSES = ["draft", "active", "low_stock", "sold_out", "removed"];
 const MAX_IMG = { limits: { fileSize: 10 * 1024 * 1024, files: 1 } };
+/** The seller ID check sends two photos (ID document and selfie) in one request (exported for tests). */
+export const KYC_UPLOAD = { limits: { fileSize: 10 * 1024 * 1024, files: 2 } };
 
 class SellerDto {
   @ApiProperty() @IsString() @Length(2, 80) displayName: string;
@@ -144,7 +146,7 @@ export class MarketplaceController {
   putSeller(@CurrentUser() u: AuthUser, @Body() d: SellerDto) { return this.m.putSeller(u, d as never); }
 
   @Post("seller-profile/kyc") @HttpCode(202) @ApiOperation({ operationId: "market_seller_kyc" }) @ApiConsumes("multipart/form-data")
-  @UseInterceptors(FileFieldsInterceptor([{ name: "idPhoto", maxCount: 1 }, { name: "selfie", maxCount: 1 }], MAX_IMG))
+  @UseInterceptors(FileFieldsInterceptor([{ name: "idPhoto", maxCount: 1 }, { name: "selfie", maxCount: 1 }], KYC_UPLOAD))
   kyc(@CurrentUser() u: AuthUser, @Body() d: KycDto, @UploadedFiles() f: { idPhoto?: Express.Multer.File[]; selfie?: Express.Multer.File[] } = {}) {
     return this.m.submitKyc(u, d, { idPhoto: f.idPhoto?.[0], selfie: f.selfie?.[0] });
   }

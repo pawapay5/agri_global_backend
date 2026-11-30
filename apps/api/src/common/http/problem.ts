@@ -75,7 +75,10 @@ export class ProblemFilter implements ExceptionFilter {
       status = exception.getStatus();
       const r = exception.getResponse();
       const detail = typeof r === "string" ? r : (r as { message?: string | string[] }).message;
-      body = { type: "about:blank", title: HttpStatus[status] ?? "Error", status, code: `http_${status}`, detail: Array.isArray(detail) ? detail.join("; ") : detail };
+      const text = Array.isArray(detail) ? detail.join("; ") : detail;
+      const known = uploadProblem(text);
+      body = known ? { type: BASE + known.code.replace(/_/g, "-"), title: HttpStatus[status] ?? "Error", status, code: known.code, detail: known.detail }
+        : { type: "about:blank", title: HttpStatus[status] ?? "Error", status, code: `http_${status}`, detail: text };
     } else {
       status = 500;
       this.log.error({ err: exception, requestId }, "Unhandled error");
@@ -83,4 +86,17 @@ export class ProblemFilter implements ExceptionFilter {
     }
     res.status(status).type("application/problem+json").json({ ...body, instance: req.originalUrl, requestId });
   }
+}
+
+/**
+ * File-upload rejections (from the multipart layer, before any handler runs) arrive as plain HTTP errors with English
+ * messages. Give them a code and a sentence a person can act on (exported for tests).
+ */
+export function uploadProblem(message: string | undefined): { code: string; detail: string } | null {
+  if (!message) return null;
+  if (/too many files/i.test(message)) return { code: "upload_too_many_files", detail: "Too many files were sent with this request." };
+  if (/unexpected field/i.test(message)) return { code: "upload_unexpected_field", detail: "A file was sent under a name this form doesn't accept." };
+  if (/file too large/i.test(message)) return { code: "file_too_large", detail: "That file is too large. Files must be 10 MB or smaller." };
+  if (/too many parts|too many fields|field value too long/i.test(message)) return { code: "upload_invalid", detail: "The upload couldn't be read. Try again with fewer or smaller files." };
+  return null;
 }
