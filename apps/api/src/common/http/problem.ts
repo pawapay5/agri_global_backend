@@ -79,6 +79,13 @@ export class ProblemFilter implements ExceptionFilter {
       const known = uploadProblem(text);
       body = known ? { type: BASE + known.code.replace(/_/g, "-"), title: HttpStatus[status] ?? "Error", status, code: known.code, detail: known.detail }
         : { type: "about:blank", title: HttpStatus[status] ?? "Error", status, code: `http_${status}`, detail: text };
+    } else if (dbInputProblem(exception)) {
+      // Bad input that only the database caught (an unknown currency, a value outside a CHECK): the caller's fault, so a
+      // 422 they can act on rather than a 500. Logged so a missing API-level check gets noticed and added.
+      const p = dbInputProblem(exception)!;
+      status = 422;
+      this.log.warn({ requestId, pg: (exception as { code?: string }).code, constraint: (exception as { constraint?: string }).constraint }, "input rejected by database");
+      body = { type: BASE + p.code.replace(/_/g, "-"), title: "Unprocessable entity", status, code: p.code, detail: p.detail };
     } else {
       status = 500;
       this.log.error({ err: exception, requestId }, "Unhandled error");
@@ -99,4 +106,20 @@ export function uploadProblem(message: string | undefined): { code: string; deta
   if (/file too large/i.test(message)) return { code: "file_too_large", detail: "That file is too large. Files must be 10 MB or smaller." };
   if (/too many parts|too many fields|field value too long/i.test(message)) return { code: "upload_invalid", detail: "The upload couldn't be read. Try again with fewer or smaller files." };
   return null;
+}
+
+/**
+ * Postgres errors that mean "this input isn't valid" rather than "the server broke" (exported for tests). The detail
+ * names the column but never echoes the stored row.
+ */
+export function dbInputProblem(e: unknown): { code: string; detail: string } | null {
+  const pg = e as { code?: unknown; column?: string; constraint?: string; detail?: string };
+  if (typeof pg?.code !== "string" || !/^[0-9A-Z]{5}$/.test(pg.code)) return null;
+  const field = pg.detail?.match(/^Key \(([a-z_]+)\)=/)?.[1] ?? pg.column ?? pg.constraint?.replace(/_(fkey|check)$/, "").replace(/^[a-z]+_/, "");
+  switch (pg.code) {
+    case "23503": return { code: "invalid_reference", detail: field ? `The ${field.replace(/_/g, " ")} you sent isn't one we know` : "A value you sent refers to something that doesn't exist" };
+    case "23514": return { code: "invalid_value", detail: field ? `The ${field.replace(/_/g, " ")} you sent isn't allowed` : "A value you sent isn't allowed" };
+    case "22P02": case "22003": case "22007": case "22008": return { code: "invalid_value", detail: "A value you sent isn't in the right format" };
+    default: return null;
+  }
 }

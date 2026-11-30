@@ -199,7 +199,10 @@
       "upload_too_many_files": "Trop de fichiers ont été envoyés. Réessayez ; si cela continue, contactez le support.",
       "upload_unexpected_field": "L'envoi ne correspond pas à ce formulaire. Actualisez la page et réessayez.",
       "file_too_large": "Ce fichier est trop volumineux. 10 Mo maximum.",
-      "upload_invalid": "L'envoi n'a pas pu être lu. Réessayez avec moins de fichiers ou des fichiers plus petits."
+      "upload_invalid": "L'envoi n'a pas pu être lu. Réessayez avec moins de fichiers ou des fichiers plus petits.",
+      "listing_currency": "Indiquez votre prix dans la devise de votre marché.",
+      "invalid_reference": "Une des valeurs n'est pas reconnue. Vérifiez le formulaire et réessayez.",
+      "invalid_value": "Une des valeurs n'est pas autorisée. Vérifiez le formulaire et réessayez."
     },
     "passwordUpdated": "Mot de passe mis à jour. Vous pouvez maintenant vous connecter.",
     "codeResent": "Nous vous avons envoyé un nouveau code.",
@@ -1297,7 +1300,8 @@
     "ordersN": "{n, plural, one {# commande} other {# commandes}}",
     "loadFailedDown": "Le service AgriPrice ne répond pas pour le moment. Votre boutique et votre demande sont intactes ; réessayez dans une minute.",
     "loadFailedOther": "Un problème est survenu de notre côté (erreur {code}). Réessayez ; si cela continue, contactez le support en indiquant l'erreur.",
-    "retry": "Réessayer"
+    "retry": "Réessayer",
+    "currencyHint": "Les prix sont dans la devise de votre marché. Les acheteurs étrangers voient un montant converti au paiement."
   },
   "mod": {
     "title": "Modération",

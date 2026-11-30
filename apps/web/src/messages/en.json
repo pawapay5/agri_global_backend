@@ -223,7 +223,10 @@
       "upload_too_many_files": "Too many files were sent. Try again; if it keeps happening, tell support.",
       "upload_unexpected_field": "The upload didn't match this form. Refresh the page and try again.",
       "file_too_large": "That file is too large. Files must be 10 MB or smaller.",
-      "upload_invalid": "The upload couldn't be read. Try again with fewer or smaller files."
+      "upload_invalid": "The upload couldn't be read. Try again with fewer or smaller files.",
+      "listing_currency": "List your price in your market's currency.",
+      "invalid_reference": "One of the values isn't one we know. Check the form and try again.",
+      "invalid_value": "One of the values isn't allowed. Check the form and try again."
     },
     "passwordUpdated": "Password updated. You can now sign in.",
     "codeResent": "We've sent you a new code.",
@@ -1464,7 +1467,8 @@
     "ordersN": "{n, plural, one {# order} other {# orders}}",
     "loadFailedDown": "The AgriPrice service isn't responding right now. Your shop and application are safe; try again in a minute.",
     "loadFailedOther": "Something went wrong on our side (error {code}). Try again; if it keeps happening, tell support and mention the error.",
-    "retry": "Try again"
+    "retry": "Try again",
+    "currencyHint": "Prices are in your market's currency. Overseas buyers see a converted amount at checkout."
   },
   "mod": {
     "title": "Moderation",
