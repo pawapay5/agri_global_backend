@@ -195,7 +195,11 @@
       "registration_doc_required": "Ajoutez le certificat d'immatriculation de l'entreprise.",
       "file_type": "Utilisez un fichier PDF, JPEG, PNG ou WebP.",
       "upstream_timeout": "Cela prend plus de temps que prévu. Réessayez dans un instant.",
-      "csv_empty": "Le fichier ne contient aucune ligne."
+      "csv_empty": "Le fichier ne contient aucune ligne.",
+      "upload_too_many_files": "Trop de fichiers ont été envoyés. Réessayez ; si cela continue, contactez le support.",
+      "upload_unexpected_field": "L'envoi ne correspond pas à ce formulaire. Actualisez la page et réessayez.",
+      "file_too_large": "Ce fichier est trop volumineux. 10 Mo maximum.",
+      "upload_invalid": "L'envoi n'a pas pu être lu. Réessayez avec moins de fichiers ou des fichiers plus petits."
     },
     "passwordUpdated": "Mot de passe mis à jour. Vous pouvez maintenant vous connecter.",
     "codeResent": "Nous vous avons envoyé un nouveau code.",
