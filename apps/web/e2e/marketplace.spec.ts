@@ -11,7 +11,6 @@ async function signIn(page: Page) {
     { name: "ap_at", value: MOCK_AT, domain: url.hostname, path: "/", httpOnly: true, sameSite: "Lax" },
     { name: "ap_rt", value: "mock-refresh-token", domain: url.hostname, path: "/", httpOnly: true, sameSite: "Lax" },
   ]);
-  // An approved seller, so the seller centre is open (tests for applicants override this route).
   await page.route("**/api/v1/marketplace/seller-profile", (r) => r.request().method() === "GET"
     ? r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(VERIFIED_SELLER) }) : r.fallback());
 }
@@ -80,7 +79,6 @@ test("phone: the More menu reaches the marketplace", async ({ page }) => {
 
 test("listing: quantity outside the allowed range can't be added to the cart", async ({ page }) => {
   await signIn(page);
-  // A buyable listing from someone else (Prism's sample isn't), min order 10, 300 available.
   await page.route(`**/api/v1/marketplace/listings/${ID}`, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({
     id: ID, sellerId: "11111111-1111-4111-8111-111111111111", seller: { displayName: "Kofi Farms", verified: true }, type: "product", title: "Fresh tomatoes",
     pricePerUnit: "12.50", currency: "GHS", unit: "kg", quantity: "300", minOrderQty: "10", status: "active", photos: [], favourite: false, createdAt: "2026-11-01T00:00:00Z",
@@ -203,4 +201,37 @@ test("checkout: an overseas buyer sees the total in their own currency, labelled
   await page.getByLabel("Show the total in").selectOption("USD");
   await expect(page.getByText(/^≈ USD\s*3,800\.00$/)).toBeVisible(); // 47,500 GHS × 0.08
   expect(await axe(page)).toEqual([]);
+});
+
+test("order tracking: full history in one timeline, and a read-only link to share", async ({ page }) => {
+  await signIn(page);
+  let order: Record<string, unknown> = { id: ID, checkoutId: ID, buyerId: ME, sellerId: OTHER, status: "in_transit", currency: "GHS", subtotal: "47500.00", deliveryFee: "6200.00", total: "53700.00",
+    paymentMethod: "card", deliveryOption: "export", allowedActions: [], items: [], disputeId: null, createdAt: "2026-11-20T10:00:00Z",
+    events: [{ from: null, to: "pending_payment", actor: "buyer", at: "2026-11-20T10:00:00Z" }, { from: "accepted", to: "in_transit", actor: "seller", at: "2026-12-01T09:00:00Z" }],
+    updates: [{ kind: "shipment", body: { carrier: "Maersk", trackingNumber: "MSKU1234567", eta: "2026-12-20" }, actor: "seller", at: "2026-12-01T08:00:00Z" },
+              { kind: "shipment", body: { carrier: "Maersk", trackingNumber: "MSKU1234567", eta: "2026-12-24" }, actor: "seller", at: "2026-12-10T08:00:00Z" }],
+    trade: { type: "export", incoterm: "CIF", destinationCountry: "NL", destinationPort: "Rotterdam" }, trackingPath: null,
+    shipment: { mode: "sea", carrier: "Maersk", trackingNumber: "MSKU1234567", trackingUrl: null, departedAt: "2026-12-01", eta: "2026-12-24", updatedAt: "2026-12-10T08:00:00Z" },
+    documents: [], buyer: null, seller: { displayName: "Kofi Farms", verified: true } };
+  await page.route(`**/api/v1/marketplace/orders/${ID}`, (r) => r.fulfill(json(order)));
+  await page.route(`**/api/v1/marketplace/orders/${ID}/tracking-link`, async (r) => {
+    order = { ...order, trackingPath: "/track/Xk3mP9qL2vR7tY5wZ8aB1cD4" };
+    await r.fulfill(json({ token: "Xk3mP9qL2vR7tY5wZ8aB1cD4", path: "/track/Xk3mP9qL2vR7tY5wZ8aB1cD4" }));
+  });
+  await page.goto(`/en/app/marketplace/orders/${ID}`);
+  await expect(page.getByText(/^Expected (20 Dec|Dec 20),? 2026$/)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByText(/^Expected (24 Dec|Dec 24),? 2026$/)).toBeVisible();
+  await page.getByRole("button", { name: "Create a tracking link" }).click();
+  await expect(page.getByLabel("Share tracking")).toHaveValue(/\/en\/track\/Xk3mP9qL2vR7tY5wZ8aB1cD4$/);
+  expect(await axe(page)).toEqual([]);
+});
+
+test("shared tracking page: works without signing in and isn't indexed", async ({ page }) => {
+  await page.goto("/en/track/Xk3mP9qL2vR7tY5wZ8aB1cD4");
+  await expect(page.getByText(/^Order ABCDEF12$/)).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("heading", { name: "Progress" })).toBeVisible();
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
+  expect(await axe(page)).toEqual([]);
+  await page.goto("/en/track/not-a-token");
+  await expect(page.getByRole("heading", { name: "This tracking link isn't available" })).toBeVisible();
 });

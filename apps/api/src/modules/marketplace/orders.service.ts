@@ -12,7 +12,32 @@ import { LedgerService } from "../payments/ledger.service";
 import { deliveryFee, DeliverySettings, splitCart, stockStatus } from "./marketplace.logic";
 import { needsBuyerCheck, TradeError, tradeOf } from "./trade.logic";
 
-/** Default size (order currency) above which a buyer needs an approved business check; a country pack can override it. */
+const STATUS_TITLE: Record<string, string> = {
+  paid_in_escrow: "paid into escrow", accepted: "accepted by the seller", in_transit: "on its way", delivered: "marked delivered", completed: "completed",
+  cancelled: "cancelled", refunded: "refunded", disputed: "under dispute",
+};
+/** Plain-language line for an order status email, for the buyer or the seller (exported for tests). */
+export function statusBody(to: string, forBuyer: boolean): string {
+  const b: Record<string, string> = {
+    paid_in_escrow: "Your payment is held in escrow. The seller has been asked to accept the order.",
+    accepted: "The seller accepted your order and is preparing it.",
+    in_transit: "Your order has been shipped. Open the order to see the carrier and tracking number.",
+    delivered: "The seller marked your order delivered. Check the goods, then confirm delivery to release payment, or open a dispute if something is wrong.",
+    completed: "Your order is complete and the payment has been released to the seller.",
+    cancelled: "Your order was cancelled.", refunded: "Your order was cancelled and your payment is being refunded.",
+    disputed: "Your order is under dispute. An AgriPrice admin will review it.",
+  };
+  const s: Record<string, string> = {
+    paid_in_escrow: "The buyer paid into escrow. Accept the order to start preparing it.",
+    accepted: "You accepted this order.", in_transit: "The order is marked as shipped.",
+    delivered: "The order is marked delivered. Payment is released when the buyer confirms, or automatically after the waiting period.",
+    completed: "The buyer confirmed delivery. The payment is now in your wallet.",
+    cancelled: "This order was cancelled.", refunded: "This order was cancelled and the buyer is being refunded.",
+    disputed: "The buyer opened a dispute. An AgriPrice admin will review it.",
+  };
+  return (forBuyer ? b : s)[to] ?? `The order is now ${to.replace(/_/g, " ")}.`;
+}
+
 export const DEFAULT_BUYER_CHECK_TOTAL = process.env.BUYER_CHECK_MIN_TOTAL || "50000";
 import { ActorRole, DEFAULT_MACHINE_CONFIG, MachineConfig, OrderAction, OrderStatus, PaymentMethod, roleOn, transition, TransitionError } from "./order.machine";
 
@@ -20,7 +45,7 @@ interface OrderRow {
   id: string; checkout_id: string; buyer_id: string; seller_id: string; country_iso2: string; category_id: string | null; currency: string; status: OrderStatus;
   subtotal: string; delivery_fee: string; commission: string; total: string; payment_method: PaymentMethod; delivery_option: string; delivery_address: unknown;
   state_deadline_at: Date | null; version: number; created_at: Date;
-  trade_type?: string; incoterm?: string | null; destination_country?: string | null; destination_port?: string | null;
+  trade_type?: string; incoterm?: string | null; destination_country?: string | null; destination_port?: string | null; tracking_token?: string | null;
 }
 
 const ACTIONS: OrderAction[] = ["accept", "ship", "deliver", "confirm", "collect_cash", "cancel", "dispute"];
@@ -56,6 +81,7 @@ export class OrdersService {
       events: events.map((e) => ({ from: e.from_status, to: e.to_status, actor: e.actor_role, reason: e.reason, at: e.created_at.toISOString() })),
       disputeId: dispute?.id ?? null, createdAt: o.created_at.toISOString(),
       trade: { type: o.trade_type ?? "domestic", incoterm: o.incoterm ?? null, destinationCountry: o.destination_country ?? null, destinationPort: o.destination_port ?? null },
+      trackingPath: role && o.tracking_token ? `/track/${o.tracking_token}` : null,
       ...(await this.tracking(o, role)),
     };
   }
@@ -234,10 +260,6 @@ export class OrdersService {
     return this.get(user, id);
   }
 
-  /**
-   * The single place order state changes. Row lock + version check, state machine, ledger effects,
-   * stock and event log: all in one DB transaction. Refunds and notifications are queued after commit.
-   */
   async apply(orderId: string, action: OrderAction, actor: { userId: string | null; role: ActorRole },
     opts: { reason?: string; disputeReason?: string; expectedVersion?: number; refundAmount?: string; paymentId?: string } = {}) {
     const after: (() => Promise<unknown>)[] = [];
@@ -253,7 +275,7 @@ export class OrdersService {
         // Overseas buyers track the goods themselves, so an export can't be marked shipped without carrier and tracking number.
         const sh = (await c.query<{ eta: Date | null }>(`SELECT eta FROM order_shipments WHERE order_id = $1`, [o.id])).rows[0];
         if (!sh) throw AppError.unprocessable("shipment_required", "Add the carrier and tracking number before marking this export as shipped");
-        // Sea freight takes weeks: wait until a week after the expected arrival before the order is escalated.
+        
         if (sh.eta && t.deadline) t = { ...t, deadline: new Date(Math.max(t.deadline.getTime(), sh.eta.getTime() + 7 * 86_400_000)) };
       }
 
@@ -303,9 +325,11 @@ export class OrdersService {
 
     const { order, to } = result;
     for (const f of after) await f().catch((e) => this.log.error({ err: e, orderId }, "post-commit job failed"));
+    
     const notify = (userId: string) => this.queue.dispatch({
-      userId, category: "market_update", templateKey: "order.status", params: { title: "Order update", body: `Your order is now ${to.replace(/_/g, " ")}.` },
-      data: { orderId }, dedupeKey: `order_status:${orderId}:${to}:${userId}`,
+      userId, category: "market_update", templateKey: "order.status", channels: ["email", "push", "in_app"],
+      params: { title: `Order ${orderId.slice(0, 8)}: ${STATUS_TITLE[to] ?? to.replace(/_/g, " ")}`, body: statusBody(to, userId === order.buyer_id) },
+      data: { orderId, link: `/app/marketplace/orders/${orderId}` }, dedupeKey: `order_status:${orderId}:${to}:${userId}`,
     });
     if (actor.role !== "buyer") await notify(order.buyer_id);
     if (actor.role !== "seller") await notify(order.seller_id);

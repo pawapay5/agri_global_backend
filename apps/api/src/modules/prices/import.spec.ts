@@ -11,7 +11,7 @@ function setup(batch: Record<string, unknown> = {}) {
   const sql = {
     one: vi.fn(async (q: string) => q.startsWith("INSERT INTO price_import_batches") ? { id: "b1" } : row),
     many: vi.fn(async (q: string) => q.includes("FROM markets") ? [{ code: "kumasi-central", id: "m1" }] : q.includes("FROM commodities") ? [{ code: "maize", id: "c1" }] : []),
-    exec: vi.fn(), tx: vi.fn(async () => { throw new Error("rollback"); }),
+    exec: vi.fn(), tx: vi.fn(async (): Promise<unknown> => { throw new Error("rollback"); }),
   };
   const queue = { raw: vi.fn(), refreshAggregates: vi.fn() };
   const storage = { put: vi.fn(), get: vi.fn().mockResolvedValue(CSV), remove: vi.fn().mockResolvedValue(undefined), cfg: { s3: { reportsBucket: "private" } } };

@@ -1885,6 +1885,32 @@ paths:
         "202": { description: Pending review, content: { application/json: { schema: { $ref: "#/components/schemas/BuyerVerification" } } } }
         "409": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
+  /v1/marketplace/orders/{id}/tracking-link:
+    post:
+      tags: [marketplace]
+      operationId: market_order_tracking_link_create
+      summary: Create (or return) a read-only tracking link for the buyer, seller or an admin to share. Allowed once the order is paid.
+      parameters: [{ $ref: "#/components/parameters/IdPath" }]
+      responses:
+        "200": { description: Link, content: { application/json: { schema: { type: object, required: [token, path], properties: { token: { type: string, examples: [Xk3mP9qL2vR7tY5wZ8aB1cD4] }, path: { type: string, examples: [/track/Xk3mP9qL2vR7tY5wZ8aB1cD4] } } } } } }
+        "409": { $ref: "#/components/responses/Problem" }
+    delete:
+      tags: [marketplace]
+      operationId: market_order_tracking_link_revoke
+      summary: Stop sharing; the old link stops working.
+      parameters: [{ $ref: "#/components/parameters/IdPath" }]
+      responses:
+        "204": { description: Revoked }
+  /v1/track/{token}:
+    get:
+      tags: [marketplace]
+      operationId: public_order_tracking
+      security: []
+      summary: "Shared tracking page data: status, trade terms, goods, shipment and a timeline. No prices, addresses, contact details, documents or notes."
+      parameters: [{ name: token, in: path, required: true, schema: { type: string, pattern: "^[A-Za-z0-9_-]{20,64}$" } }]
+      responses:
+        "200": { description: Tracking, content: { application/json: { schema: { $ref: "#/components/schemas/PublicTracking" } } } }
+        "404": { $ref: "#/components/responses/Problem" }
   /v1/marketplace/cart:
     get:
       tags: [marketplace]
@@ -3822,6 +3848,40 @@ components:
         reviewedAt: { type: ["null", string], format: date-time }
         reviewedBy: { type: ["null", string] }
         rejectionReason: { type: ["null", string] }
+    PublicTracking:
+      type: object
+      required: [reference, status, placedAt, trade, seller, items, shipment, timeline]
+      properties:
+        reference: { type: string, examples: [ABCDEF12] }
+        status: { $ref: "#/components/schemas/OrderStatus" }
+        placedAt: { type: string, format: date-time }
+        trade: { type: object, properties: { type: { type: string, enum: [domestic, export] }, incoterm: { type: ["null", string] }, destinationCountry: { type: ["null", string], examples: [NL] }, destinationPort: { type: ["null", string], examples: [Rotterdam] } } }
+        seller: { type: object, properties: { displayName: { type: ["null", string], examples: [Kofi Farms] }, country: { type: ["null", string], examples: [GH] } } }
+        items: { type: array, items: { type: object, required: [title, quantity, unit], properties: { title: { type: string, examples: ["Shea nuts, grade A"] }, quantity: { type: string, examples: ["5000"] }, unit: { type: string, examples: [kg] } } } }
+        shipment:
+          oneOf:
+            - type: "null"
+            - type: object
+              properties:
+                mode: { type: string, enum: [sea, air, road, courier] }
+                carrier: { type: string, examples: [Maersk] }
+                trackingNumber: { type: string, examples: [MSKU1234567] }
+                trackingUrl: { type: ["null", string], format: uri }
+                departedAt: { type: ["null", string], format: date }
+                eta: { type: ["null", string], format: date }
+        timeline:
+          type: array
+          items:
+            type: object
+            required: [kind, at]
+            properties:
+              kind: { type: string, enum: [status, shipment, document] }
+              at: { type: string, format: date-time }
+              status: { type: string }
+              carrier: { type: string }
+              trackingNumber: { type: string }
+              eta: { type: ["null", string], format: date }
+              documentKind: { type: string }
     KycApplication:
       type: object
       required: [userId, displayName, country, status, idType, idNumber, idNumberMasked, idPhotoUrl, selfieUrl, linksExpireInSeconds, submittedAt, reviewedAt, reviewedBy, rejectionReason, fullName, email, phone]
@@ -4059,6 +4119,7 @@ components:
         events: { type: array, items: { type: object, additionalProperties: true } }
         disputeId: { type: [string, "null"], format: uuid }
         createdAt: { type: string, format: date-time }
+        trackingPath: { type: ["null", string], examples: [/track/Xk3mP9qL2vR7tY5wZ8aB1cD4], description: Set while a tracking link is being shared }
         trade:
           type: object
           properties:
