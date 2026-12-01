@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canAgree, exportRequestProblem, needsBuyerCheck, needsFreight, tradeOf, trustSummary } from "./trade.logic";
+import { canAgree, effectiveMinOrder, exportRequestProblem, minOrderProblem, needsBuyerCheck, needsFreight, tradeOf, trustSummary } from "./trade.logic";
 
 const listing = { export_terms: ["FOB", "CIF"], export_min_qty: "1000", export_port: "Tema", min_order_qty: "10", quantity: "20000" };
 const line = (over: Partial<Parameters<typeof tradeOf>[0][number]> = {}) => ({ offerIncoterm: "FOB", offerDestination: "NL", offerDestinationPort: "Rotterdam", offerFreight: null, ...over });
@@ -39,5 +39,20 @@ describe("export trade", () => {
     const since = new Date("2025-03-01T00:00:00Z");
     expect(trustSummary({ completed: 2, exportCompleted: 0, disputed: 1, total: 3, since }).disputeRatePct).toBeNull();
     expect(trustSummary({ completed: 18, exportCompleted: 4, disputed: 1, total: 20, since })).toEqual({ completedOrders: 18, exportOrdersCompleted: 4, memberSince: "2025-03-01", disputeRatePct: 5 });
+  });
+});
+
+describe("minimum order vs stock", () => {
+  it("a seller can't set a minimum order above the quantity for sale (nobody could buy it)", () => {
+    expect(minOrderProblem("50", "30", "kg")).toEqual({ code: "min_order_above_stock", detail: "The minimum order (50 kg) can't be more than the quantity available (30 kg)" });
+    expect(minOrderProblem("30", "30", "kg")).toBeNull();
+    expect(minOrderProblem("10", "30", "kg")).toBeNull();
+    expect(minOrderProblem(null, "30", "kg")).toBeNull();
+  });
+  it("once sales take stock below the minimum, the rest can still be bought (the last lot)", () => {
+    expect(effectiveMinOrder("50", "30").toString()).toBe("30"); // 30 kg left of a 50 kg minimum: buy the 30
+    expect(effectiveMinOrder("50", "200").toString()).toBe("50");
+    expect(effectiveMinOrder("1", "0").toString()).toBe("1"); // sold out: nothing to buy, the minimum stands
+    expect(effectiveMinOrder(null, "30").toString()).toBe("0");
   });
 });

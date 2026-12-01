@@ -160,6 +160,14 @@ export function SavedListings() {
 }
 
 /** Quantity must be ≥ the minimum order and ≤ what's available (exported for tests). */
+/**
+ * What a buyer must order at least: the seller's minimum, or, once less than that is left, all that's left (the last
+ * lot can always be bought; the API applies the same rule). Exported for tests.
+ */
+export function buyerMinimum(listedMin: number, available: number): number {
+  return available > 0 && available < listedMin ? available : listedMin;
+}
+
 export function qtyProblem(qty: string, min: number, max: number): boolean {
   const n = Number(qty);
   return !qty.trim() || !Number.isFinite(n) || n <= 0 || n < min || n > max;
@@ -189,7 +197,9 @@ export function ListingDetail({ id }: { id: string }) {
   if (listing.isError || !listing.data) return <EmptyState icon={Package} title={t("status_removed")} />;
   const l = listing.data;
   const unit = unitLabel(l.unit);
-  const min = Number(l.minOrderQty ?? 0) || 0, max = Number(l.quantity ?? 0) || 0;
+  const listedMin = Number(l.minOrderQty ?? 0) || 0, max = Number(l.quantity ?? 0) || 0;
+  const min = buyerMinimum(listedMin, max);
+  const lastLot = min < listedMin;
   const mine = l.sellerId === me.data?.id;
   const buyable = !mine && (l.status === "active" || l.status === "low_stock");
   const photos = (l.photos ?? []).filter((p) => isHttp(p.urls?.medium));
@@ -259,7 +269,8 @@ export function ListingDetail({ id }: { id: string }) {
           ) : null}
           <ul className="space-y-1 text-sm text-muted-fg">
             <li>{t("available", { qty: number(max, locale), unit })}{l.status !== "active" ? <Badge tone="forecast" className="ms-2">{t(`status_${l.status}`)}</Badge> : null}</li>
-            {min ? <li>{t("minOrder", { qty: number(min, locale), unit })}</li> : null}
+            {lastLot ? <li className="font-medium text-foreground">{t("lastLot", { qty: number(max, locale), unit, min: number(listedMin, locale) })}</li>
+              : min ? <li>{t("minOrder", { qty: number(min, locale), unit })}</li> : null}
             {l.qualityGrade ? <li>{t("grade", { g: l.qualityGrade })}</li> : null}
             {l.harvestDate ? <li>{t("harvested", { date: new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeZone: "UTC" }).format(new Date(`${l.harvestDate}T00:00:00Z`)) })}</li> : null}
           </ul>

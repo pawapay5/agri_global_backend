@@ -13,7 +13,7 @@ import { StorageService } from "../../common/storage/storage.service";
 import { MediaService } from "../uploads/media.service";
 import { FieldCipher } from "../../common/crypto/crypto";
 import { deliveryFee, DeliverySettings, priceFlag, stockStatus } from "./marketplace.logic";
-import { canAgree, exportRequestProblem, needsFreight, trustSummary } from "./trade.logic";
+import { canAgree, effectiveMinOrder, exportRequestProblem, minOrderProblem, needsFreight, trustSummary } from "./trade.logic";
 
 const OFFER_TTL_HOURS = 48;
 
@@ -188,6 +188,8 @@ export class MarketplaceService {
     if (d.type === "service" && !d.serviceKind) throw AppError.unprocessable("service_kind_required", "Choose transport, storage or input supply");
     if (d.type === "product" && !d.commodityId && !d.categoryId) throw AppError.unprocessable("category_required", "Choose a commodity or category");
     if (!(await this.sql.one(`SELECT 1 FROM units WHERE code = $1`, [d.unit]))) throw AppError.unprocessable("unit_unknown", d.unit);
+    const minProblem = minOrderProblem(d.minOrderQty, d.quantity, d.unit);
+    if (minProblem) throw AppError.unprocessable(minProblem.code, minProblem.detail);
     let categoryId = d.categoryId ?? null;
     if (d.commodityId) categoryId = (await this.sql.one<{ category_id: string }>(`SELECT category_id FROM commodities WHERE id = $1`, [d.commodityId]))?.category_id ?? null;
     if (d.commodityId && !categoryId) throw AppError.unprocessable("commodity_unknown", "Commodity not found");
@@ -228,6 +230,11 @@ export class MarketplaceService {
     const price = d.pricePerUnit ?? l.price_per_unit;
     const pc = d.pricePerUnit ? await this.priceCheck(l.commodity_id, price, l.currency, l.unit_code, l.country_iso2, l.region_id) : null;
     const qty = d.quantity ?? l.quantity;
+    // Checked only when the seller changes the minimum or the stock: sales alone can take stock below the minimum.
+    if (d.minOrderQty !== undefined || d.quantity !== undefined) {
+      const p = minOrderProblem(d.minOrderQty ?? l.min_order_qty, qty, l.unit_code);
+      if (p) throw AppError.unprocessable(p.code, p.detail);
+    }
     const requested = d.status ?? l.status;
     const status = requested === "removed" || requested === "draft" ? requested : stockStatus(Number(qty), d.lowStockThreshold != null ? Number(d.lowStockThreshold) : l.low_stock_threshold != null ? Number(l.low_stock_threshold) : null, "active");
     await this.sql.exec(
@@ -348,8 +355,11 @@ export class MarketplaceService {
       const p = exportRequestProblem({ export_terms: l.export_terms ?? [], export_min_qty: l.export_min_qty ?? null, export_port: l.export_port ?? null, min_order_qty: l.min_order_qty, quantity: l.quantity },
         { incoterm: d.incoterm, destinationCountry: d.destinationCountry, quantity: d.quantity });
       if (p) throw AppError.unprocessable(p.code, p.detail);
-    } else if (new Decimal(d.quantity).gt(l.quantity) || new Decimal(d.quantity).lt(l.min_order_qty)) {
-      throw AppError.unprocessable("quantity_invalid", `Offer between ${l.min_order_qty} and ${l.quantity} ${l.unit_code}`);
+    } else {
+      const min = effectiveMinOrder(l.min_order_qty, l.quantity);
+      if (new Decimal(d.quantity).gt(l.quantity) || new Decimal(d.quantity).lt(min)) {
+        throw AppError.unprocessable("quantity_invalid", `Offer between ${min.toString()} and ${l.quantity} ${l.unit_code}`);
+      }
     }
     if (await this.blocked(user.id, l.seller_id)) throw AppError.forbidden("blocked");
     const o = await this.sql.one(
@@ -449,7 +459,8 @@ export class MarketplaceService {
     const l = await this.load(d.listingId);
     if (!l || !["active", "low_stock"].includes(l.status)) throw AppError.notFound("listing");
     if (l.seller_id === user.id) throw AppError.unprocessable("own_listing", "You can't buy your own listing");
-    if (new Decimal(d.quantity).lt(l.min_order_qty)) throw AppError.unprocessable("below_min_order", `Minimum order is ${l.min_order_qty} ${l.unit_code}`);
+    const min = effectiveMinOrder(l.min_order_qty, l.quantity);
+    if (new Decimal(d.quantity).lt(min)) throw AppError.unprocessable("below_min_order", `Minimum order is ${min.toString()} ${l.unit_code}`);
     if (new Decimal(d.quantity).gt(l.quantity)) throw AppError.unprocessable("insufficient_stock", `Only ${l.quantity} ${l.unit_code} left`);
     if (d.offerId && !(await this.sql.one(`SELECT 1 FROM offers WHERE id = $1 AND buyer_id = $2 AND listing_id = $3 AND status = 'accepted'`, [d.offerId, user.id, d.listingId])))
       throw AppError.unprocessable("offer_invalid", "That offer can't be used");
