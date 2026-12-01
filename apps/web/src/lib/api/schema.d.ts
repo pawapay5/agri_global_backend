@@ -2982,6 +2982,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/community/public/feed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read-only community for signed-out visitors: a country's newest visible posts. Authors are shown as first name and last initial, with no account id; nothing about the viewer is returned. Posting, commenting and reacting need an account. */
+        get: operations["community_public_feed"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/community/public/posts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A visible post with its comments, for signed-out visitors (authors as first name and last initial). */
+        get: operations["community_public_post"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/community/feed": {
         parameters: {
             query?: never;
@@ -11379,6 +11413,58 @@ export interface operations {
                 };
             };
             422: components["responses"]["ValidationProblem"];
+        };
+    };
+    community_public_feed: {
+        parameters: {
+            query: {
+                country: string;
+                type?: components["schemas"]["PostType"];
+                commodity_id?: string;
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Newest posts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PostPage"];
+                };
+            };
+        };
+    };
+    community_public_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Post and comments */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        post: components["schemas"]["Post"];
+                        comments: components["schemas"]["Comment"][];
+                    };
+                };
+            };
+            404: components["responses"]["Problem"];
         };
     };
     community_feed: {

@@ -21,6 +21,7 @@ export async function SiteHeader({ locale, country = "gh" }: { locale: string; c
     { href: `/${country}/markets`, label: t("markets") },
     { href: `/${country}/regions`, label: t("regions") },
     { href: `/${country}/marketplace`, label: t("marketplace") },
+    { href: `/${country}/community`, label: t("community") },
     { href: "/help", label: t("help") },
     { href: "/pricing", label: t("pricing") },
   ];
@@ -29,7 +30,7 @@ export async function SiteHeader({ locale, country = "gh" }: { locale: string; c
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:start-2 focus:top-2 focus:rounded focus:bg-card focus:p-2">{t("skip")}</a>
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4">
         <Link href="/" prefetch={false} className="rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring"><Logo suffix={country.toUpperCase()} /></Link>
-        <nav className="hidden items-center gap-1 text-sm font-medium lg:flex" aria-label="Main">
+        <nav className="hidden items-center gap-1 text-sm font-medium xl:flex" aria-label="Main">
           {links.map((l) => (
             <Link key={l.href} href={l.href} prefetch={false} className="relative rounded-lg px-3 py-2 text-foreground/80 transition-colors hover:bg-muted hover:text-foreground">{l.label}</Link>
           ))}
@@ -37,7 +38,7 @@ export async function SiteHeader({ locale, country = "gh" }: { locale: string; c
         <div className="flex items-center gap-1.5">
           <ThemeToggle />
           <AccountButton signInLabel={t("signIn")} dashboardLabel={t("dashboard")} className={cn(buttonVariants({ variant: "ghost", size: "sm" }))} />
-          <details className="group relative lg:hidden">
+          <details className="group relative xl:hidden">
             <summary className="flex size-10 cursor-pointer list-none items-center justify-center rounded-lg hover:bg-muted [&::-webkit-details-marker]:hidden" aria-label={t("menu")}>
               <Menu aria-hidden className="size-5" />
             </summary>
@@ -62,7 +63,8 @@ export async function SiteFooter({ locale, country = "gh" }: { locale: string; c
   const groups: { title: string; links: { href: string; label: string }[] }[] = [
     { title: t("product"), links: [
       { href: `/${country}/prices`, label: tn("prices") }, { href: `/${country}/markets`, label: tn("markets") },
-      { href: `/${country}/regions`, label: tn("regions") }, { href: `/${country}/marketplace`, label: tn("marketplace") }, { href: "/pricing", label: tn("pricing") },
+      { href: `/${country}/regions`, label: tn("regions") }, { href: `/${country}/marketplace`, label: tn("marketplace") },
+      { href: `/${country}/community`, label: tn("community") }, { href: "/pricing", label: tn("pricing") },
     ] },
     { title: t("resources"), links: [
       { href: "/guides", label: tn("guides") }, { href: "/pests", label: t("pests") }, { href: "/help", label: tn("help") }, { href: "/methodology", label: t("methodology") },

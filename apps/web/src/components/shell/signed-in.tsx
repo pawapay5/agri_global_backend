@@ -1,6 +1,6 @@
 "use client";
 import { LineChart, Lock } from "lucide-react";
-import { useSyncExternalStore } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
 import { buttonVariants } from "@/components/ui/primitives";
 import { Link } from "@/i18n/navigation";
 import { isStaffRole } from "@/lib/auth/roles";
@@ -34,9 +34,9 @@ export function AccountButton({ signInLabel, dashboardLabel, className }: { sign
 }
 
 /** A link whose target and label depend on whether the visitor is signed in (e.g. "Sign in to order" / "Place order"). */
-export function SignedInLink({ signedIn, signedOut, className }: { signedIn: { href: string; label: string }; signedOut: { href: string; label: string }; className?: string }) {
+export function SignedInLink({ signedIn, signedOut, className, icon }: { signedIn: { href: string; label: string }; signedOut: { href: string; label: string }; className?: string; icon?: ReactNode }) {
   const l = useSignedInRole() ? signedIn : signedOut;
-  return <Link href={l.href} prefetch={false} className={className}>{l.label}</Link>;
+  return <Link href={l.href} prefetch={false} className={className}>{icon}{l.label}</Link>;
 }
 
 /** Forecast panel on a public price page: a sign-in prompt, or a link straight to the crop's forecast. */

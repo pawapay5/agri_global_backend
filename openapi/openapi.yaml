@@ -2122,6 +2122,30 @@ paths:
         "422": { $ref: "#/components/responses/ValidationProblem" }
 
   # ───────────────────────────── community ─────────────────────────────
+  /v1/community/public/feed:
+    get:
+      tags: [community]
+      operationId: community_public_feed
+      summary: "Read-only community for signed-out visitors: a country's newest visible posts. Authors are shown as first name and last initial, with no account id; nothing about the viewer is returned. Posting, commenting and reacting need an account."
+      security: []
+      parameters:
+        - { name: country, in: query, required: true, schema: { type: string, pattern: "^[A-Za-z]{2}$" } }
+        - { name: type, in: query, schema: { $ref: "#/components/schemas/PostType" } }
+        - { name: commodity_id, in: query, schema: { type: string, format: uuid } }
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200": { description: Newest posts, content: { application/json: { schema: { $ref: "#/components/schemas/PostPage" } } } }
+  /v1/community/public/posts/{id}:
+    get:
+      tags: [community]
+      operationId: community_public_post
+      summary: A visible post with its comments, for signed-out visitors (authors as first name and last initial).
+      security: []
+      parameters: [{ $ref: "#/components/parameters/IdPath" }]
+      responses:
+        "200": { description: Post and comments, content: { application/json: { schema: { type: object, required: [post, comments], properties: { post: { $ref: "#/components/schemas/Post" }, comments: { type: array, items: { $ref: "#/components/schemas/Comment" } } } } } } }
+        "404": { $ref: "#/components/responses/Problem" }
   /v1/community/feed:
     get:
       tags: [community]
