@@ -146,3 +146,23 @@ export function evalCondition(c: Condition, m: Metrics): boolean {
     case "==": return v === cmp.value;
   }
 }
+
+/** Fills {{name}} placeholders with the weather figures (unknown names become empty). */
+export function fillTemplate(text: string, params: Record<string, string | number>): string {
+  return text.replace(/\{\{(\w+)\}\}/g, (_, k: string) => (params[k] == null ? "" : String(params[k])));
+}
+
+/**
+ * A rule's advice for the reader (exported for tests): the admin-written message in their language when the rule
+ * has one (falling back to English), otherwise the built-in text for its i18n key.
+ */
+export function adviceText(rule: { message?: Record<string, string> | null; i18n_key: string | null; code: string }, locale: string,
+  params: Record<string, string | number>, builtIn: (key: string, locale: string, params: Record<string, string | number>) => string): string {
+  const m = rule.message ?? {};
+  if (Object.keys(m).length) {
+    const lang = locale.split("-")[0]!.toLowerCase();
+    const text = m[locale] ?? m[lang] ?? m.en ?? Object.values(m)[0] ?? "";
+    return fillTemplate(text, params);
+  }
+  return builtIn(rule.i18n_key ?? `advice.${rule.code}`, locale, params);
+}

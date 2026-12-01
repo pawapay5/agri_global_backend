@@ -11,7 +11,7 @@ import { ForecastsService } from "../forecasts/forecasts.service";
 import { GeoRepository } from "../geo/geo.repository";
 import { GeoService } from "../geo/geo.service";
 import { PricesService } from "../prices/prices.service";
-import { Condition, DailyWeather, evalCondition, recommend, seasonalProfile, weatherMetrics } from "./insights.logic";
+import { adviceText, Condition, DailyWeather, evalCondition, recommend, seasonalProfile, weatherMetrics } from "./insights.logic";
 
 @Injectable()
 export class InsightsService {
@@ -173,15 +173,15 @@ export class InsightsService {
     const metrics = weatherMetrics(days);
 
     const month = new Date().getUTCMonth() + 1;
-    const rules = await this.sql.many<{ code: string; severity: string; condition: Condition; months: number[]; i18n_key: string; commodity_id: string | null }>(
-      `SELECT code, severity, condition, months, i18n_key, commodity_id FROM agro_advice_rules
+    const rules = await this.sql.many<{ code: string; severity: string; condition: Condition; months: number[]; i18n_key: string | null; message: Record<string, string>; commodity_id: string | null }>(
+      `SELECT code, severity, condition, months, i18n_key, message, commodity_id FROM agro_advice_rules
        WHERE active AND (country_iso2 IS NULL OR country_iso2 = $1)
          AND (commodity_id IS NULL OR commodity_id = ANY($2::uuid[]))`, [ctx.country, q.commodity_ids ?? []]);
     const from = days[0]?.date ?? new Date().toISOString().slice(0, 10), to = days[days.length - 1]?.date ?? from;
     const params = { mm: metrics.precip_max_3d!, days: metrics.dry_days_ahead!, temp: metrics.temp_max! };
     const advice = rules
       .filter((r) => (!r.months.length || r.months.includes(month)) && evalCondition(r.condition, metrics))
-      .map((r) => ({ code: r.code, severity: r.severity, i18nKey: r.i18n_key, text: this.i18n.t(r.i18n_key, ctx.locale, params), commodityId: r.commodity_id, validFrom: from, validTo: to }))
+      .map((r) => ({ code: r.code, severity: r.severity, i18nKey: r.i18n_key ?? `advice.${r.code}`, text: adviceText(r, ctx.locale, params, (k, l, p) => this.i18n.t(k, l, p)), commodityId: r.commodity_id, validFrom: from, validTo: to }))
       .sort((a, b) => ["critical", "warning", "info"].indexOf(a.severity) - ["critical", "warning", "info"].indexOf(b.severity));
 
     return {

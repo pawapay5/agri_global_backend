@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evalCondition, recommend, seasonalProfile, weatherMetrics } from "./insights.logic";
+import { adviceText, evalCondition, fillTemplate, recommend, seasonalProfile, weatherMetrics } from "./insights.logic";
 
 describe("seasonalProfile", () => {
   // Lean-season peak in June/July, post-harvest low in Oct/Nov, with inflation across years.
@@ -62,5 +62,21 @@ describe("weather rules", () => {
   it("evaluates nested all/any conditions", () => {
     expect(evalCondition({ all: [{ metric: "precip_max_3d", op: ">=", value: 50 }, { any: [{ metric: "wind_max", op: ">", value: 100 }, { metric: "humidity_mean", op: ">=", value: 70 }] }] }, m)).toBe(true);
     expect(evalCondition({ metric: "unknown", op: ">", value: 0 }, m)).toBe(false);
+  });
+});
+
+describe("weather advice text", () => {
+  const builtIn = (key: string, _l: string, p: Record<string, string | number>) => `[${key}] ${p.mm ?? ""}`.trim();
+  const params = { mm: 72, days: 6, temp: 38 };
+  it("uses the text an admin wrote, in the reader's language, with the weather figures filled in", () => {
+    const rule = { code: "flood_watch", i18n_key: null, message: { en: "{{mm}} mm of rain in 3 days: move stock to high ground.", fr: "{{mm}} mm de pluie en 3 jours." } };
+    expect(adviceText(rule, "fr", params, builtIn)).toBe("72 mm de pluie en 3 jours.");
+    expect(adviceText(rule, "tw", params, builtIn)).toBe("72 mm of rain in 3 days: move stock to high ground."); // falls back to English
+  });
+  it("rules without their own text keep the built-in message", () => {
+    expect(adviceText({ code: "heavy_rain", i18n_key: "advice.heavy_rain", message: {} }, "en", params, builtIn)).toBe("[advice.heavy_rain] 72");
+  });
+  it("unknown placeholders are left empty, not shown as {{...}}", () => {
+    expect(fillTemplate("Rain {{mm}} mm, wind {{wind}}", { mm: 10 })).toBe("Rain 10 mm, wind ");
   });
 });

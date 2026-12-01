@@ -6,6 +6,7 @@ import { AuthUser, CurrentUser, Roles } from "../../common/auth/auth.common";
 import { AuditService } from "../../common/audit/audit.service";
 import { Sql } from "../../common/db/database.module";
 import { AppError } from "../../common/http/problem";
+import { refreshWebContent } from "../../common/http/web-revalidate";
 import { MediaService } from "../uploads/media.service";
 
 export const MAX_PEST_PHOTOS = 8;
@@ -51,6 +52,7 @@ export class KnowledgePhotosService {
       `UPDATE pest_diseases SET photos = photos || $2::jsonb WHERE id = $1${s.where} RETURNING photos`, [id, JSON.stringify([photo]), ...s.args]);
     if (!out) throw AppError.notFound("pest_disease");
     await this.audit.record({ actorId: actor.id, action: "knowledge.photo.added", entity: "pest_diseases", entityId: id });
+    void refreshWebContent();
     return this.dto(id, out.photos);
   }
 
@@ -63,6 +65,7 @@ export class KnowledgePhotosService {
     if (!out) throw AppError.notFound("pest_disease");
     await this.media.removeVariants(before.photos[index]!.variants).catch(() => undefined);
     await this.audit.record({ actorId: actor.id, action: "knowledge.photo.removed", entity: "pest_diseases", entityId: id });
+    void refreshWebContent();
     return this.dto(id, out.photos);
   }
 }

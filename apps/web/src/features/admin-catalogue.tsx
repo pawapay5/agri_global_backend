@@ -10,6 +10,9 @@ import { FertiliserRuleForm } from "./admin-fertiliser";
 import { CropGuideForm } from "./admin-guide";
 import { ProgrammeForm, TrainingForm } from "./admin-programmes";
 import { SupplierForm } from "./admin-supplier";
+import { AdviceRuleForm } from "./admin-advice";
+import { FaqForm } from "./admin-faq";
+import { SchemaForm, SCHEMAS } from "./admin-schema-form";
 import { PestForm } from "./admin-pest";
 import { Button, Card, FieldError, Input, Label, Skeleton } from "@/components/ui/primitives";
 import { ADMIN_TABLES, field, KNOWLEDGE_TABLES, REVISION_TABLES, useAdminTable, useKnowledgeReview, useRevisions, useTableMutations, type AdminTable, type Row } from "@/lib/api/admin";
@@ -131,6 +134,12 @@ export function CatalogueEditor() {
         ? <TrainingForm row={editing === "new" ? null : editing} onClose={() => setEditing(null)} onJson={() => setAsJson(true)} />
         : editing && table === "input_suppliers" && !asJson
         ? <SupplierForm row={editing === "new" ? null : editing} onClose={() => setEditing(null)} onJson={() => setAsJson(true)} />
+        : editing && table === "agro_advice_rules" && !asJson
+        ? <AdviceRuleForm row={editing === "new" ? null : editing} onClose={() => setEditing(null)} onJson={() => setAsJson(true)} />
+        : editing && table === "faqs" && !asJson
+        ? <FaqForm row={editing === "new" ? null : editing} onClose={() => setEditing(null)} onJson={() => setAsJson(true)} />
+        : editing && SCHEMAS[table] && !asJson
+        ? <SchemaForm table={table} row={editing === "new" ? null : editing} onClose={() => setEditing(null)} onJson={() => setAsJson(true)} />
         : editing ? <RowEditor table={table} row={editing === "new" ? null : editing} template={rows[0]} onClose={() => { setEditing(null); setAsJson(false); }} /> : null}
       {history ? <Revisions table={table} id={history} onClose={() => setHistory(null)} /> : null}
     </div>
