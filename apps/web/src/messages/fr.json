@@ -443,7 +443,12 @@
     "signInToOrder": "Se connecter pour commander",
     "noListings": "Aucune annonce pour le moment.",
     "listingUnavailable": "Cette annonce n’est plus disponible.",
-    "orderNow": "Commander"
+    "orderNow": "Commander",
+    "noPhoto": "Pas de photo",
+    "available": "{qty} {unit} disponibles",
+    "aboutListing": "À propos de cette annonce",
+    "details": "Détails",
+    "lowStock": "Stock faible"
   },
   "dash": {
     "updated": "Prix mis à jour {time}",
@@ -1116,7 +1121,10 @@
     "searchBtn": "Rechercher",
     "problem_offer_expired": "L’offre acceptée a expiré",
     "delivery_export": "Fret",
-    "lastLot": "Il ne reste que {qty} {unit} : vous pouvez tout acheter, même si la commande minimale habituelle est de {min} {unit}."
+    "lastLot": "Il ne reste que {qty} {unit} : vous pouvez tout acheter, même si la commande minimale habituelle est de {min} {unit}.",
+    "noPhoto": "Pas de photo",
+    "availableShort": "{qty} {unit} disponibles",
+    "aboutListing": "À propos de cette annonce"
   },
   "disp": {
     "title": "Litige",
@@ -2203,5 +2211,15 @@
     "loadFailed": "Impossible de joindre l’assistant. Vérifiez votre connexion et réessayez.",
     "off": "L’assistant n’est pas disponible pour le moment. Les prix et les marchés du site fonctionnent toujours.",
     "disclaimer": "Les réponses utilisent les derniers prix et prévisions enregistrés par AgriPrice. Les prévisions sont des estimations ; vérifiez avant de vendre ou d’acheter."
+  },
+  "gallery": {
+    "gallery": "Galerie de photos",
+    "photos": "Photos de {title}",
+    "photoOf": "Photo {n} sur {total} : {title}",
+    "previous": "Photo précédente",
+    "next": "Photo suivante",
+    "thumbnails": "Toutes les photos",
+    "show": "Afficher la photo {n}",
+    "none": "Pas encore de photos"
   }
 }
