@@ -1007,7 +1007,7 @@
     "quantity": "Quantité ({unit})",
     "addToCart": "Ajouter au panier",
     "added": "Ajouté au panier.",
-    "qtyError": "Saisissez entre {min} et {max}.",
+    "qtyError": "Saisissez une quantité de {min} à {max}.",
     "makeOffer": "Faire une offre",
     "offerPrice": "Votre prix par {unit}",
     "offerSent": "Offre envoyée. Vous serez prévenu de la réponse.",
@@ -1115,7 +1115,8 @@
     "offers": "Offres",
     "searchBtn": "Rechercher",
     "problem_offer_expired": "L’offre acceptée a expiré",
-    "delivery_export": "Fret"
+    "delivery_export": "Fret",
+    "lastLot": "Il ne reste que {qty} {unit} : vous pouvez tout acheter, même si la commande minimale habituelle est de {min} {unit}."
   },
   "disp": {
     "title": "Litige",
@@ -1313,7 +1314,8 @@
     "loadFailedDown": "Le service AgriPrice ne répond pas pour le moment. Votre boutique et votre demande sont intactes ; réessayez dans une minute.",
     "loadFailedOther": "Un problème est survenu de notre côté (erreur {code}). Réessayez ; si cela continue, contactez le support en indiquant l'erreur.",
     "retry": "Réessayer",
-    "currencyHint": "Les prix sont dans la devise de votre marché. Les acheteurs étrangers voient un montant converti au paiement."
+    "currencyHint": "Les prix sont dans la devise de votre marché. Les acheteurs étrangers voient un montant converti au paiement.",
+    "minAboveStock": "La commande minimale ne peut pas dépasser la quantité disponible, sinon personne ne pourrait acheter."
   },
   "mod": {
     "title": "Modération",

@@ -1168,7 +1168,7 @@
     "quantity": "Quantity ({unit})",
     "addToCart": "Add to cart",
     "added": "Added to your cart.",
-    "qtyError": "Enter between {min} and {max}.",
+    "qtyError": "Enter an amount from {min} to {max}.",
     "makeOffer": "Make an offer",
     "offerPrice": "Your price per {unit}",
     "offerSent": "Offer sent. You'll be told when the seller replies.",
@@ -1276,7 +1276,8 @@
     "offers": "Offers",
     "searchBtn": "Search",
     "problem_offer_expired": "The accepted offer has expired",
-    "delivery_export": "Freight"
+    "delivery_export": "Freight",
+    "lastLot": "Only {qty} {unit} left: you can buy all of it, even though the usual minimum order is {min} {unit}."
   },
   "disp": {
     "title": "Dispute",
@@ -1474,7 +1475,8 @@
     "loadFailedDown": "The AgriPrice service isn't responding right now. Your shop and application are safe; try again in a minute.",
     "loadFailedOther": "Something went wrong on our side (error {code}). Try again; if it keeps happening, tell support and mention the error.",
     "retry": "Try again",
-    "currencyHint": "Prices are in your market's currency. Overseas buyers see a converted amount at checkout."
+    "currencyHint": "Prices are in your market's currency. Overseas buyers see a converted amount at checkout.",
+    "minAboveStock": "The minimum order can’t be more than the quantity available, or nobody could buy it."
   },
   "mod": {
     "title": "Moderation",

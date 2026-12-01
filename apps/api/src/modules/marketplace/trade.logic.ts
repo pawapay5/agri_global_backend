@@ -68,3 +68,18 @@ export function trustSummary(s: { completed: number; exportCompleted: number; di
     disputeRatePct: enough ? Math.round((s.disputed / s.total) * 1000) / 10 : null,
   };
 }
+
+/**
+ * The smallest amount a buyer may order right now: the seller's minimum, except once the stock left has fallen below it
+ * (after earlier orders), when it's whatever is left, so the last lot can still be sold. Export minimums don't use this.
+ */
+export function effectiveMinOrder(min: string | number | null | undefined, available: string | number): Decimal {
+  const m = new Decimal(min || 0), a = new Decimal(available || 0);
+  return a.gt(0) && a.lt(m) ? a : m;
+}
+
+/** A listing's minimum order can't be more than the quantity for sale, or nobody could ever buy it. */
+export function minOrderProblem(min: string | null | undefined, quantity: string, unit: string): { code: string; detail: string } | null {
+  if (!min || !new Decimal(min).gt(quantity)) return null;
+  return { code: "min_order_above_stock", detail: `The minimum order (${min} ${unit}) can't be more than the quantity available (${quantity} ${unit})` };
+}

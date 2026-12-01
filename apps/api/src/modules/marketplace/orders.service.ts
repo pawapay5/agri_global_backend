@@ -10,7 +10,7 @@ import { QueueService } from "../../common/queue/queues";
 import { commissionFor, CommissionRule, podCommission, refund, release, capture, split } from "../payments/ledger.logic";
 import { LedgerService } from "../payments/ledger.service";
 import { deliveryFee, DeliverySettings, splitCart, stockStatus } from "./marketplace.logic";
-import { needsBuyerCheck, TradeError, tradeOf } from "./trade.logic";
+import { effectiveMinOrder, needsBuyerCheck, TradeError, tradeOf } from "./trade.logic";
 
 const STATUS_TITLE: Record<string, string> = {
   paid_in_escrow: "paid into escrow", accepted: "accepted by the seller", in_transit: "on its way", delivered: "marked delivered", completed: "completed",
@@ -149,8 +149,9 @@ export class OrdersService {
       if (!["active", "low_stock"].includes(l.status)) throw AppError.conflict("listing_unavailable", `"${l.title}" is no longer available`);
       if (l.offer_id && !l.offer_price) throw AppError.conflict("offer_expired", `The accepted offer for "${l.title}" has expired`);
       const qty = new Decimal(l.offer_qty ?? l.cart_qty);
-      const min = l.incoterm ? l.export_min_qty ?? l.min_order_qty : l.min_order_qty;
-      if (qty.lt(min)) throw AppError.unprocessable("below_min_order", `"${l.title}" has a minimum order of ${min} ${l.unit_code}`);
+      // Export orders keep their minimum; at home the last lot can be bought even when it's under the minimum.
+      const min = l.incoterm ? new Decimal(l.export_min_qty ?? l.min_order_qty) : effectiveMinOrder(l.min_order_qty, l.quantity);
+      if (qty.lt(min)) throw AppError.unprocessable("below_min_order", `"${l.title}" has a minimum order of ${min.toString()} ${l.unit_code}`);
       if (qty.gt(l.quantity)) throw AppError.conflict("insufficient_stock", `Only ${l.quantity} ${l.unit_code} of "${l.title}" left`);
     }
     const country = lines[0]!.country_iso2;

@@ -18,7 +18,7 @@ type Draft = {
   type: "product" | "service"; serviceKind: "transport" | "storage" | "input_supply"; commodityId: string; title: string; description: string;
   pricePerUnit: string; currency: string; unit: string; quantity: string; minOrderQty: string; lowStockThreshold: string; qualityGrade: "" | "A" | "B" | "C" | "ungraded"; harvestDate: string;
 };
-export type DraftErrors = Partial<Record<keyof Draft, "required" | "badNumber" | "tooLong">>;
+export type DraftErrors = Partial<Record<keyof Draft, "required" | "badNumber" | "tooLong" | "minAboveStock">>;
 const UNITS = ["kg", "bag_50kg", "bag_100kg", "crate", "t", "each", "bunch", "litre", "trip", "day"];
 const pos = (v: string) => v.trim() !== "" && Number.isFinite(Number(v)) && Number(v) > 0;
 
@@ -30,6 +30,8 @@ export function validateListing(d: Draft): DraftErrors {
   if (!pos(d.pricePerUnit)) e.pricePerUnit = "badNumber";
   if (!pos(d.quantity)) e.quantity = "badNumber";
   if (d.minOrderQty && !pos(d.minOrderQty)) e.minOrderQty = "badNumber";
+  // Nobody could buy a listing whose minimum order is more than what's for sale (the API refuses it too).
+  else if (d.minOrderQty && pos(d.quantity) && Number(d.minOrderQty) > Number(d.quantity)) e.minOrderQty = "minAboveStock";
   if (d.lowStockThreshold && !pos(d.lowStockThreshold)) e.lowStockThreshold = "badNumber";
   if (!/^[A-Z]{3}$/.test(d.currency)) e.currency = "required";
   if (!d.unit.trim()) e.unit = "required";
