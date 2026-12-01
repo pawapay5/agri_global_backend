@@ -2183,5 +2183,25 @@
     "orderCurrencyOnly": "{currency} uniquement",
     "note": "Indicatif : 1 {from} ≈ {rate} {to} au {date}. Vous serez débité de {charge} ; votre émetteur de carte convertit à son propre taux et peut ajouter des frais.",
     "stale": "Ce taux n'est peut-être plus à jour."
+  },
+  "askai": {
+    "button": "Demander à l’IA",
+    "close": "Fermer",
+    "title": "Assistant IA AgriPrice",
+    "subtitle": "Prix, prévisions et marchés, dans votre langue",
+    "welcome": "Posez une question sur les prix, les prévisions, les marchés ou les cultures à planter. Écrivez, ou parlez en twi, fante, ewe, ga ou dagbani, et écoutez la réponse.",
+    "tryAsking": "Essayez",
+    "s1": "Quel est le prix du maïs à Techiman aujourd’hui ?",
+    "s2": "Le prix de la tomate va-t-il augmenter le mois prochain ?",
+    "s3": "Quel marché a l’igname la moins chère ?",
+    "placeholder": "Posez une question sur une culture, un prix ou un marché…",
+    "left": "{n, plural, one {# question restante aujourd’hui} other {# questions restantes aujourd’hui}}",
+    "noneLeft": "Plus de questions pour aujourd’hui.",
+    "signUpForMore": "Créez un compte gratuit pour en poser plus",
+    "openFull": "Ouvrir l’assistant complet",
+    "loading": "Préparation…",
+    "loadFailed": "Impossible de joindre l’assistant. Vérifiez votre connexion et réessayez.",
+    "off": "L’assistant n’est pas disponible pour le moment. Les prix et les marchés du site fonctionnent toujours.",
+    "disclaimer": "Les réponses utilisent les derniers prix et prévisions enregistrés par AgriPrice. Les prévisions sont des estimations ; vérifiez avant de vendre ou d’acheter."
   }
 }

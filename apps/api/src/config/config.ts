@@ -17,6 +17,8 @@ export interface AppConfig {
   /** Farmer assistant: Claude answers from AgriPrice data; Khaya (GhanaNLP) translates and does speech. Off unless both keys are set. */
   assistant: {
     anthropicApiKey?: string; model: string; dailyLimitPerUser: number;
+    /** Public pages (no account): questions per visitor per day, and for all visitors together per day. */
+    publicDailyPerVisitor: number; publicDailyCap: number;
     khayaApiKey?: string; khayaBaseUrl: string; khayaAuth: "bearer" | "apim";
   };
 }
@@ -71,6 +73,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       anthropicApiKey: env.ANTHROPIC_API_KEY || undefined,
       model: env.ASSISTANT_MODEL || "claude-opus-5-5",
       dailyLimitPerUser: Math.max(0, Number(env.ASSISTANT_DAILY_LIMIT || 20)),
+      publicDailyPerVisitor: Math.max(0, Number(env.ASSISTANT_PUBLIC_DAILY_LIMIT || 5)),
+      publicDailyCap: Math.max(0, Number(env.ASSISTANT_PUBLIC_DAILY_CAP || 300)),
       khayaApiKey: env.KHAYA_API_KEY || undefined,
       khayaBaseUrl: (env.KHAYA_BASE_URL || "https://api.khaya.ai").replace(/\/+$/, ""),
       khayaAuth: env.KHAYA_AUTH === "apim" ? "apim" : "bearer",

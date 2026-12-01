@@ -4,6 +4,7 @@ import type Redis from "ioredis";
 import type { AuthUser } from "../../common/auth/auth.common";
 import { Sql } from "../../common/db/database.module";
 import { AppError } from "../../common/http/problem";
+import { createHash, randomUUID } from "node:crypto";
 import { REDIS } from "../../common/redis/redis.module";
 import { StorageService } from "../../common/storage/storage.service";
 import { APP_CONFIG, AppConfig } from "../../config/config";
@@ -151,7 +152,7 @@ export class AssistantService implements OnApplicationBootstrap, OnModuleDestroy
         [conv.id, HISTORY_TURNS]) : [];
       const profile = await this.profile(user);
       const facts: Fact[] = [];
-      const { answerEn, usage } = await this.answer(user, profile.regionId, profile.context, history, questionEn, facts);
+      const { answerEn, usage } = await this.answer({ metaId: user.id, user, country: user.country }, profile.regionId, profile.context, history, questionEn, facts);
 
       const answer = await this.khaya.translate(answerEn, "eng", language);
       const preserved = language === "eng" || missingNumbers(answerEn, answer).length === 0;
@@ -183,7 +184,7 @@ export class AssistantService implements OnApplicationBootstrap, OnModuleDestroy
   }
 
   /** Claude with AgriPrice tools. Manual loop so each tool call runs under the farmer's own permissions. */
-  private async answer(user: AuthUser, regionId: string | null, context: string, history: { question_en: string; answer_en: string }[], questionEn: string, facts: Fact[]) {
+  private async answer(asker: { metaId: string; user: AuthUser | null; country: string }, regionId: string | null, context: string, history: { question_en: string; answer_en: string }[], questionEn: string, facts: Fact[]) {
     const messages: Anthropic.Beta.BetaMessageParam[] = [];
     for (const h of history) messages.push({ role: "user", content: h.question_en }, { role: "assistant", content: h.answer_en });
     messages.push({ role: "user", content: `<farmer_context>${context}</farmer_context>\n\n${questionEn}` });
@@ -202,7 +203,7 @@ export class AssistantService implements OnApplicationBootstrap, OnModuleDestroy
           system: [{ type: "text", text: SYSTEM_PROMPT, cache_control: { type: "ephemeral" } }], // tools + system prompt are cached
           tools: TOOLS,
           messages,
-          metadata: { user_id: user.id },
+          metadata: { user_id: asker.metaId },
         });
       } catch (e) {
         throw mapClaudeError(e, this.log);
@@ -220,12 +221,109 @@ export class AssistantService implements OnApplicationBootstrap, OnModuleDestroy
       messages.push({ role: "assistant", content: res.content });
       // Parallel tool calls: run together, return every result in one user message.
       const results = await Promise.all(calls.map(async (c) => {
-        const r = await runTool(c.name, (c.input ?? {}) as Record<string, unknown>, deps, { user, regionId, facts });
+        const r = await runTool(c.name, (c.input ?? {}) as Record<string, unknown>, deps, { user: asker.user, country: asker.country, regionId, facts });
         return { type: "tool_result" as const, tool_use_id: c.id, content: r.content, ...(r.isError ? { is_error: true } : {}) };
       }));
       messages.push({ role: "user", content: results });
     }
     return { answerEn: "Sorry, that took too many steps. Please ask a shorter question, for example about one crop and one market.", usage };
+  }
+
+  // ── public pages (no account) ──
+  // Visitors are known only by a daily hash of their IP: nothing about them goes in the database. Follow-up context and
+  // the answer (for "Listen") are kept in Redis for an hour. Two limits bound the cost: per visitor and site-wide per day.
+
+  private visitor(ip: string | undefined) {
+    const day = new Date().toISOString().slice(0, 10);
+    return createHash("sha256").update(`${this.cfg.otpPepper}|asst|${day}|${ip ?? "unknown"}`).digest("hex").slice(0, 32);
+  }
+  private publicKeys(visitor: string) {
+    const day = new Date().toISOString().slice(0, 10);
+    return { mine: `asst:pub:v:${visitor}:${day}`, all: `asst:pub:all:${day}` };
+  }
+
+  async publicStatus(ip: string | undefined) {
+    const { mine } = this.publicKeys(this.visitor(ip));
+    const limit = this.cfg.assistant.publicDailyPerVisitor;
+    return {
+      enabled: Boolean(this.cfg.assistant.anthropicApiKey) && limit > 0 && this.cfg.assistant.publicDailyCap > 0,
+      languages: [{ code: "eng", name: "English", voice: false }, ...(this.khaya.enabled ? LANGUAGES : [])],
+      translation: this.khaya.enabled,
+      dailyLimit: limit,
+      remainingToday: Math.max(0, limit - Number((await this.redis.get(mine)) ?? 0)),
+    };
+  }
+
+  /** Counts one visitor question against both limits; returns a refund for when the answer fails. */
+  private async spendPublic(visitor: string) {
+    const { mine, all } = this.publicKeys(visitor);
+    const [m, a] = await Promise.all([this.redis.incr(mine), this.redis.incr(all)]);
+    if (m === 1) await this.redis.expire(mine, 2 * 86_400);
+    if (a === 1) await this.redis.expire(all, 2 * 86_400);
+    const refund = () => Promise.all([this.redis.decr(mine), this.redis.decr(all)]).then(() => undefined, () => undefined);
+    if (m > this.cfg.assistant.publicDailyPerVisitor) {
+      await refund();
+      throw new AppError(429, "assistant_public_limit", "Too many requests",
+        `You've asked ${this.cfg.assistant.publicDailyPerVisitor} questions today. Create a free account for more, or come back tomorrow.`);
+    }
+    if (a > this.cfg.assistant.publicDailyCap) {
+      await refund();
+      throw new AppError(429, "assistant_public_busy", "Too many requests", "The assistant has answered as many visitors as it can today. Sign in to keep asking, or try again tomorrow.");
+    }
+    return { refund, remaining: Math.max(0, this.cfg.assistant.publicDailyPerVisitor - m) };
+  }
+
+  async askPublic(ip: string | undefined, d: AskInput & { country?: string }, audio?: Express.Multer.File) {
+    const language = this.language(d.language);
+    if (audio && !isLocal(language)) throw AppError.unprocessable("voice_language", "Voice questions work in Twi, Fante, Ewe, Ga and Dagbani");
+    if (audio && audio.size > MAX_AUDIO_BYTES) throw AppError.unprocessable("audio_too_large", "Keep recordings under a minute");
+    if (!audio && !d.text?.trim()) throw AppError.unprocessable("text_required", "Type or record a question");
+    if (this.cfg.assistant.publicDailyPerVisitor <= 0 || this.cfg.assistant.publicDailyCap <= 0) {
+      throw new AppError(503, "assistant_unavailable", "Service unavailable", "Sign in to use the assistant");
+    }
+    this.anthropic; // fail fast before counting the question when the assistant isn't configured
+    const country = (await this.sql.one<{ iso2: string }>(`SELECT iso2 FROM countries WHERE iso2 = $1`, [(d.country ?? "GH").toUpperCase()]))?.iso2 ?? "GH";
+    const visitor = this.visitor(ip);
+    // A follow-up continues only this visitor's own conversation; anything else starts a new one.
+    const convKey = (id: string) => `asst:pub:c:${id}`;
+    const saved = d.conversationId ? await this.redis.get(convKey(d.conversationId)) : null;
+    const conv = saved ? (JSON.parse(saved) as { visitor: string; turns: { question_en: string; answer_en: string }[] }) : null;
+    const own = Boolean(conv && conv.visitor === visitor);
+    const convId = own ? d.conversationId! : randomUUID();
+    const history = own ? conv!.turns : [];
+
+    const { refund, remaining } = await this.spendPublic(visitor);
+    try {
+      const question = (audio ? await this.khaya.transcribe(audio.buffer, audio.mimetype, language as Exclude<AnyLanguage, "eng">) : d.text!.trim()).slice(0, MAX_QUESTION_CHARS);
+      if (!question) throw AppError.unprocessable("speech_empty", "We couldn't hear a question. Try again closer to the phone.");
+      const questionEn = await this.khaya.translate(question, language, "eng");
+      const context = `Today is ${new Date().toISOString().slice(0, 10)}. Country: ${country}. The person asking is a visitor on the public AgriPrice website (not signed in); their region and crops aren't known, so ask which market or region if it matters.`;
+      const facts: Fact[] = [];
+      const { answerEn } = await this.answer({ metaId: `visitor:${visitor.slice(0, 16)}`, user: null, country }, null, context, history.slice(-HISTORY_TURNS), questionEn, facts);
+      const answer = await this.khaya.translate(answerEn, "eng", language);
+      const id = randomUUID();
+      const turns = [...history, { question_en: questionEn, answer_en: answerEn }].slice(-HISTORY_TURNS);
+      await this.redis.set(convKey(convId), JSON.stringify({ visitor, turns }), "EX", 3600);
+      await this.redis.set(`asst:pub:m:${id}`, JSON.stringify({ answer, language }), "EX", 3600);
+      return {
+        id, conversationId: convId, language, inputMode: audio ? "voice" : "text", question, questionEnglish: questionEn, answer, answerEnglish: answerEn,
+        translated: language !== "eng", numbersPreserved: language === "eng" || missingNumbers(answerEn, answer).length === 0, facts: dedupe(facts),
+        hasVoice: isLocal(language), createdAt: new Date().toISOString(), remainingToday: remaining,
+      };
+    } catch (e) { await refund(); throw e; }
+  }
+
+  /** A public answer read aloud; generated once and kept with the answer for an hour. */
+  async publicAudio(id: string): Promise<{ audio: Buffer; contentType: string }> {
+    const raw = await this.redis.get(`asst:pub:m:${id}`);
+    if (!raw) throw AppError.notFound("message");
+    const m = JSON.parse(raw) as { answer: string; language: string };
+    if (!isLocal(m.language)) throw AppError.unprocessable("voice_language", "Spoken answers are available in Twi, Fante, Ewe, Ga and Dagbani");
+    const cached = await this.redis.getBuffer(`asst:pub:a:${id}`);
+    if (cached) return { audio: cached, contentType: "audio/wav" };
+    const out = await this.khaya.synthesize(m.answer, m.language);
+    await this.redis.set(`asst:pub:a:${id}`, out.audio, "EX", 3600);
+    return out;
   }
 
   async history(user: AuthUser, conversationId?: string) {

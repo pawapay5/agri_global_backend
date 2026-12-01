@@ -2344,5 +2344,25 @@
     "orderCurrencyOnly": "{currency} only",
     "note": "Indicative: 1 {from} ≈ {rate} {to} on {date}. You'll be charged {charge}; your card provider converts at its own rate and may add fees.",
     "stale": "This rate may be out of date."
+  },
+  "askai": {
+    "button": "Ask AI",
+    "close": "Close",
+    "title": "Ask AgriPrice AI",
+    "subtitle": "Prices, forecasts and markets, in your language",
+    "welcome": "Ask about crop prices, forecasts, markets or what to plant. Type, or speak in Twi, Fante, Ewe, Ga or Dagbani, and listen to the answer.",
+    "tryAsking": "Try asking",
+    "s1": "What is the price of maize in Techiman today?",
+    "s2": "Will tomato prices go up next month?",
+    "s3": "Which market has the cheapest yam?",
+    "placeholder": "Ask about a crop, price or market…",
+    "left": "{n, plural, one {# question left today} other {# questions left today}}",
+    "noneLeft": "No questions left today.",
+    "signUpForMore": "Create a free account for more",
+    "openFull": "Open the full assistant",
+    "loading": "Getting ready…",
+    "loadFailed": "The assistant couldn't be reached. Check your connection and try again.",
+    "off": "The assistant isn't available right now. Prices and markets on this site still work as usual.",
+    "disclaimer": "Answers use AgriPrice's latest recorded prices and forecasts. Forecasts are estimates; check before you trade."
   }
 }

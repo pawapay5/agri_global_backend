@@ -117,7 +117,7 @@ export class InsightsService {
   }
 
   // ── planting suggestions from the crop calendar ──
-  async planting(q: { region_id: string; month?: number }, user: AuthUser) {
+  async planting(q: { region_id: string; month?: number }, user: AuthUser | null) {
     const region = await this.sql.one<{ country_iso2: string; name: Record<string, string> }>(`SELECT country_iso2, name FROM regions WHERE id = $1`, [q.region_id]);
     if (!region) throw AppError.notFound("region");
     const ctx = await this.money.resolveDisplay({}, user, region.country_iso2);
@@ -157,9 +157,10 @@ export class InsightsService {
   }
 
   // ── weather + advice (Open-Meteo) ──
-  async weather(q: { lat?: number; lng?: number; location_id?: string; commodity_ids?: string[] }, user: AuthUser) {
+  async weather(q: { lat?: number; lng?: number; location_id?: string; commodity_ids?: string[] }, user: AuthUser | null) {
     let lat = q.lat, lng = q.lng;
     if (q.location_id) {
+      if (!user) throw AppError.unauthorized("token_missing", "Sign in to use a saved location"); // saved places belong to an account
       const loc = await this.sql.one<{ lat: number; lng: number }>(
         `SELECT ST_Y(point::geometry) AS lat, ST_X(point::geometry) AS lng FROM saved_locations WHERE id = $1 AND user_id = $2`, [q.location_id, user.id]);
       if (!loc) throw AppError.notFound("location");
@@ -175,7 +176,7 @@ export class InsightsService {
     const rules = await this.sql.many<{ code: string; severity: string; condition: Condition; months: number[]; i18n_key: string; commodity_id: string | null }>(
       `SELECT code, severity, condition, months, i18n_key, commodity_id FROM agro_advice_rules
        WHERE active AND (country_iso2 IS NULL OR country_iso2 = $1)
-         AND (commodity_id IS NULL OR commodity_id = ANY($2::uuid[]))`, [user.country, q.commodity_ids ?? []]);
+         AND (commodity_id IS NULL OR commodity_id = ANY($2::uuid[]))`, [ctx.country, q.commodity_ids ?? []]);
     const from = days[0]?.date ?? new Date().toISOString().slice(0, 10), to = days[days.length - 1]?.date ?? from;
     const params = { mm: metrics.precip_max_3d!, days: metrics.dry_days_ahead!, temp: metrics.temp_max! };
     const advice = rules

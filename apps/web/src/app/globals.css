@@ -126,6 +126,13 @@ body { background: var(--surface); color: var(--foreground); }
 /* Always-white chips on dark surfaces (e.g. the hero ticker): use the light theme's text tokens in both themes. */
 .on-light { --up: #15803d; --down: #dc2626; --up-ink: #166534; --down-ink: #b91c1c; --muted-fg: #5b6b62; --foreground: #13241b; color: #13241b; }
 
+/* ── Ask AI (components/public/ask-ai): panel rises in, button breathes until it's first opened ── */
+@keyframes askai-in { from { opacity: 0; transform: translateY(16px) scale(0.98); } to { opacity: 1; transform: none; } }
+@keyframes askai-glow { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--leaf) 45%, transparent); } 50% { box-shadow: 0 0 0 12px transparent; } }
+.askai-panel { animation: askai-in 260ms cubic-bezier(0.16, 1, 0.3, 1); transform-origin: bottom right; }
+.askai-glow { animation: askai-glow 2.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .askai-panel, .askai-glow { animation: none; } }
+
 /* ── Toasts (components/feedback): slide in from the edge, swipe to dismiss, timed progress bar ── */
 @keyframes toast-in-top { from { opacity: 0; transform: translateY(-110%) scale(0.96); } to { opacity: 1; transform: none; } }
 @keyframes toast-in-side { from { opacity: 0; transform: translateX(calc(100% + 1rem)) scale(0.96); } to { opacity: 1; transform: none; } }
