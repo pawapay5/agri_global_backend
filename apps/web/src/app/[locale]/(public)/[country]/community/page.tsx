@@ -18,14 +18,13 @@ export function generateStaticParams() {
   return packCountries().map((c) => ({ country: countrySlug(c.iso2) }));
 }
 
-/** Readable but not indexed: posts are written by members for the community, not for search engines. */
 export async function generateMetadata({ params }: P): Promise<Metadata> {
   const { locale, country } = await params;
   const c = packCountry(country);
   if (!c) return {};
   const t = await getTranslations({ locale, namespace: "pub" });
   const vars = { country: pick(c.name, locale) };
-  return { title: t("communityTitle", vars), description: t("communityDescription", vars), alternates: alternates(`/${country}/community`, locale), robots: { index: false, follow: true } };
+  return { title: t("communityTitle", vars), description: t("communityDescription", vars), alternates: alternates(`/${country}/community`, locale) };
 }
 
 async function Feed({ cc, country, locale }: { cc: string; country: string; locale: string }) {

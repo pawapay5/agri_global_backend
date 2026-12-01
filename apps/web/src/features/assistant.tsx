@@ -1,5 +1,5 @@
 "use client";
-import { ArrowLeftRight, Copy, Languages, Mic, Pause, Play, Send, Sparkles, Square, Trash2, TriangleAlert, X } from "lucide-react";
+import { ArrowLeftRight, Copy, Languages, Mic, Pause, Play, Send, Sparkles, Trash2, TriangleAlert } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { parseAsStringLiteral, useQueryState } from "nuqs";
 import { useEffect, useRef, useState } from "react";
@@ -8,10 +8,10 @@ import { RangeTabs } from "@/components/agri/range-tabs";
 import { useFeedback, useProblemMessage } from "@/components/feedback/feedback";
 import { Badge, Button, Card, FieldError, Label, Skeleton } from "@/components/ui/primitives";
 import { answerAudioUrl, useAsk, useAssistantHistory, useAssistantStatus, useClearAssistant, useTranslate, type AssistantLanguage, type AssistantMessage } from "@/lib/api/assistant";
-import { canRecord, MAX_SECONDS, startRecording } from "@/lib/audio/wav";
 import { money, shortDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { QueryState } from "./common";
+import { VoiceInput } from "./voice-input";
 
 export const LANGS = ["twi", "fat", "ewe", "gaa", "dag", "eng"] as const satisfies readonly AssistantLanguage[];
 const TABS = ["ask", "translate"] as const;
@@ -89,7 +89,6 @@ function Ask({ languages, used, limit, retention }: { languages: AssistantLangua
   const endRef = useRef<HTMLDivElement>(null);
   const items = history.data?.data ?? [];
   const conversationId = history.data?.conversationId ?? null;
-  const voiceOk = lang !== "eng" && canRecord();
   const left = Math.max(0, limit - used);
 
   useEffect(() => { endRef.current?.scrollIntoView({ block: "end", behavior: "smooth" }); }, [items.length, ask.isPending]);
@@ -144,53 +143,12 @@ function Ask({ languages, used, limit, retention }: { languages: AssistantLangua
         <FieldError>{err}</FieldError>
         <div className="flex flex-wrap items-center gap-2">
           <Button type="submit" disabled={ask.isPending || left === 0}><Send aria-hidden className="size-4" />{t("send")}</Button>
-          {voiceOk ? <VoiceButton disabled={ask.isPending || left === 0} onAudio={(audio) => send({ audio })} /> : null}
+          <VoiceInput lang={lang} disabled={ask.isPending || left === 0} onAudio={(audio) => send({ audio })} onText={(q) => { setErr(null); setText(q.slice(0, MAX_CHARS)); }} />
           {items.length ? <Button type="button" variant="ghost" onClick={wipe} disabled={clear.isPending} className="ms-auto"><Trash2 aria-hidden className="size-4" />{t("clear")}</Button> : null}
         </div>
       </form>
       <p className="text-xs text-muted-fg">{t("disclaimer", { days: retention })}</p>
     </div>
-  );
-}
-
-/** Tap to start, tap to stop. The recording is converted to WAV on the device before it's sent. */
-export function VoiceButton({ onAudio, disabled }: { onAudio: (wav: Blob) => void; disabled: boolean }) {
-  const t = useTranslations("asst");
-  const fb = useFeedback();
-  const rec = useRef<Awaited<ReturnType<typeof startRecording>> | null>(null);
-  const [state, setState] = useState<"idle" | "recording" | "processing">("idle");
-  const [secs, setSecs] = useState(0);
-  useEffect(() => {
-    if (state !== "recording") return;
-    const id = window.setInterval(() => setSecs((s) => s + 1), 1000);
-    return () => window.clearInterval(id);
-  }, [state]);
-  useEffect(() => () => rec.current?.cancel(), []);
-
-  const stop = async () => {
-    if (!rec.current) return;
-    setState("processing");
-    try { onAudio(await rec.current.stop()); } catch { fb.error(t("micFailed")); } finally { rec.current = null; setState("idle"); }
-  };
-  const start = async () => {
-    try {
-      rec.current = await startRecording(() => void stop());
-      setSecs(0); setState("recording");
-    } catch {
-      fb.error(t("micDenied"));
-    }
-  };
-  if (state === "recording") return (
-    <span className="inline-flex items-center gap-2">
-      <Button type="button" variant="danger" onClick={() => void stop()}><Square aria-hidden className="size-4" />{t("stopRecording", { s: secs, max: MAX_SECONDS })}</Button>
-      <Button type="button" variant="ghost" onClick={() => { rec.current?.cancel(); rec.current = null; setState("idle"); }} aria-label={t("cancelRecording")}><X aria-hidden className="size-4" /></Button>
-      <span role="status" className="sr-only">{t("recording")}</span>
-    </span>
-  );
-  return (
-    <Button type="button" variant="outline" onClick={() => void start()} disabled={disabled || state === "processing"}>
-      <Mic aria-hidden className="size-4" />{state === "processing" ? t("preparing") : t("speak")}
-    </Button>
   );
 }
 

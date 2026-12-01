@@ -40,5 +40,7 @@ export default async function sitemap({ id }: { id: Promise<string> }): Promise<
     entry(`/${slug}/regions`, 0.6, "weekly"),
     ...packRegions(c.iso2).map((r) => entry(`/${slug}/regions/${regionSlug(r.code)}`, 0.6, "daily")),
     entry(`/${slug}/marketplace`, 0.6, "daily"),
+    // Individual posts are found through the community page's links (they come from the API, not the packs).
+    entry(`/${slug}/community`, 0.6, "daily"),
   ];
 }
