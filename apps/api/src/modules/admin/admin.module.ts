@@ -49,8 +49,8 @@ const TABLES: Record<string, { pk: string; country?: string; jsonCols?: string[]
   fertiliser_products: { pk: "id", country: "country_iso2", jsonCols: ["name"] },
   fertiliser_rules: { pk: "id", country: "country_iso2", jsonCols: ["applications", "notes"], readonly: ["version", "reviewed_by", "reviewed_at"] },
   programmes: { pk: "id", country: "country_iso2", jsonCols: ["title", "body", "eligibility"], readonly: ["version"] },
-  training_items: { pk: "id", country: "country_iso2", jsonCols: ["title", "body"], readonly: ["version", "location"] },
-  input_suppliers: { pk: "id", country: "country_iso2", jsonCols: ["description"], readonly: ["version", "location"] },
+  training_items: { pk: "id", country: "country_iso2", jsonCols: ["title", "body"], readonly: ["version", "location"], geo: true },
+  input_suppliers: { pk: "id", country: "country_iso2", jsonCols: ["description"], readonly: ["version", "location"], geo: true },
   holidays: { pk: "id", country: "country_iso2", jsonCols: ["name"] },
 };
 const KNOWLEDGE = new Set(["crop_guides", "pest_diseases", "fertiliser_products", "fertiliser_rules", "programmes", "training_items", "input_suppliers"]);
@@ -105,6 +105,20 @@ class ModQuery extends PagedQuery { @IsOptional() @IsIn(["listing", "message", "
 class ReviewDto { @IsOptional() @IsBoolean() publish?: boolean; @IsOptional() @IsString() @MaxLength(500) note?: string }
 class ModDecisionDto { @IsIn(["none", "hide", "remove", "warn_user", "suspend_user"]) action: string; @IsOptional() @IsString() @MaxLength(500) note?: string }
 
+/**
+ * A map point for a geo table from the editor's lat/lng (exported for tests): EWKT that PostGIS reads into the
+ * geography column. Both empty/null clears the point; one without the other, or out-of-range values, are refused.
+ */
+export function geoPoint(lat: unknown, lng: unknown): string | null {
+  const empty = (v: unknown) => v === null || v === undefined || v === "";
+  if (empty(lat) && empty(lng)) return null;
+  const la = Number(lat), lo = Number(lng);
+  if (empty(lat) || empty(lng) || !Number.isFinite(la) || !Number.isFinite(lo) || la < -90 || la > 90 || lo < -180 || lo > 180) {
+    throw AppError.unprocessable("location_invalid", "Give both latitude (-90 to 90) and longitude (-180 to 180), or leave both empty");
+  }
+  return `SRID=4326;POINT(${lo} ${la})`;
+}
+
 @Injectable()
 export class AdminService {
   private colCache = new Map<string, Set<string>>();
@@ -131,6 +145,12 @@ export class AdminService {
   private async clean(name: string, body: Record<string, unknown>, creating: boolean) {
     const t = TABLES[name]!; const cols = await this.columns(name);
     const out: Record<string, unknown> = {};
+    // Tables with a map point (geo) take it as lat/lng numbers; both or neither (null clears it).
+    if (t.geo && ("lat" in body || "lng" in body)) {
+      const { lat, lng, ...rest } = body;
+      out.location = geoPoint(lat, lng);
+      body = rest;
+    }
     for (const [k, v] of Object.entries(body)) {
       const col = k.replace(/[A-Z]/g, (m) => `_${m.toLowerCase()}`); // accept camelCase
       if (!cols.has(col) || (t.readonly ?? []).includes(col) || ["created_at", "updated_at"].includes(col) || (col === t.pk && !creating && t.pk === "id")) {
@@ -149,7 +169,9 @@ export class AdminService {
     if ((actor.role === "org_admin" || actor.role === "agronomist") && t.country) { args.push(actor.country); where.push(`${t.country} = $${args.length}`); }
     if (q.q) { args.push(`%${q.q}%`); where.push(`row_to_json(t)::text ILIKE $${args.length}`); }
     args.push(q.limit + 1, off);
-    const rows = await this.sql.many(`SELECT * FROM ${name} t ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY ${t.pk} LIMIT $${args.length - 1} OFFSET $${args.length}`, args);
+    // Map points come back as lat/lng for the editor (the raw geography column isn't readable).
+    const geoCols = t.geo ? ", ST_Y(t.location::geometry) AS lat, ST_X(t.location::geometry) AS lng" : "";
+    const rows = await this.sql.many(`SELECT t.*${geoCols} FROM ${name} t ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY ${t.pk} LIMIT $${args.length - 1} OFFSET $${args.length}`, args);
     return { data: rows.slice(0, q.limit).map((r) => { delete (r as Record<string, unknown>).search; return r; }), nextCursor: rows.length > q.limit ? cursor.encode({ o: off + q.limit }) : null };
   }
 

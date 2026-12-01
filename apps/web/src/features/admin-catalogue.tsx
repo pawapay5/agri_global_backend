@@ -8,6 +8,8 @@ import { EmptyState } from "@/components/agri/empty-state";
 import { useFeedback, useProblemMessage } from "@/components/feedback/feedback";
 import { FertiliserRuleForm } from "./admin-fertiliser";
 import { CropGuideForm } from "./admin-guide";
+import { ProgrammeForm, TrainingForm } from "./admin-programmes";
+import { SupplierForm } from "./admin-supplier";
 import { PestForm } from "./admin-pest";
 import { Button, Card, FieldError, Input, Label, Skeleton } from "@/components/ui/primitives";
 import { ADMIN_TABLES, field, KNOWLEDGE_TABLES, REVISION_TABLES, useAdminTable, useKnowledgeReview, useRevisions, useTableMutations, type AdminTable, type Row } from "@/lib/api/admin";
@@ -123,13 +125,20 @@ export function CatalogueEditor() {
         ? <PestForm row={editing === "new" ? null : editing} onClose={() => setEditing(null)} onJson={() => setAsJson(true)} />
         : editing && table === "crop_guides" && !asJson
         ? <CropGuideForm row={editing === "new" ? null : editing} onClose={() => setEditing(null)} onJson={() => setAsJson(true)} />
+        : editing && table === "programmes" && !asJson
+        ? <ProgrammeForm row={editing === "new" ? null : editing} onClose={() => setEditing(null)} onJson={() => setAsJson(true)} />
+        : editing && table === "training_items" && !asJson
+        ? <TrainingForm row={editing === "new" ? null : editing} onClose={() => setEditing(null)} onJson={() => setAsJson(true)} />
+        : editing && table === "input_suppliers" && !asJson
+        ? <SupplierForm row={editing === "new" ? null : editing} onClose={() => setEditing(null)} onJson={() => setAsJson(true)} />
         : editing ? <RowEditor table={table} row={editing === "new" ? null : editing} template={rows[0]} onClose={() => { setEditing(null); setAsJson(false); }} /> : null}
       {history ? <Revisions table={table} id={history} onClose={() => setHistory(null)} /> : null}
     </div>
   );
 }
 
-const READ_ONLY = new Set(["id", "created_at", "updated_at", "search", "reviewed_at", "reviewed_by", "version"]);
+/** Never sent back when saving: server-managed, or (location) edited as lat/lng instead. */
+const READ_ONLY = new Set(["id", "created_at", "updated_at", "search", "reviewed_at", "reviewed_by", "version", "location"]);
 
 function RowEditor({ table, row, template, onClose }: { table: AdminTable; row: Row | null; template?: Row; onClose: () => void }) {
   const t = useTranslations("adm");
