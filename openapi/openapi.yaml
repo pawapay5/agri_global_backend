@@ -824,6 +824,41 @@ paths:
         "200": { description: Audio, content: { audio/wav: { schema: { type: string, format: binary } } } }
         "404": { $ref: "#/components/responses/Problem" }
         "503": { $ref: "#/components/responses/Problem" }
+  /v1/assistant/public/status:
+    get:
+      tags: [assistant]
+      operationId: assistant_public_status
+      summary: "For the Ask AI button on public pages (no account needed): whether it's on, its languages, and how many questions this visitor has left today."
+      security: []
+      responses:
+        "200": { description: Status, content: { application/json: { schema: { $ref: "#/components/schemas/AssistantPublicStatus" } } } }
+  /v1/assistant/public/messages:
+    post:
+      tags: [assistant]
+      operationId: assistant_public_ask
+      summary: "Ask from a public page without an account, by text or a voice recording (local languages). Same data-only answers as the signed-in assistant. Limited per visitor per day and site-wide per day; follow-ups keep context for an hour via conversationId. Nothing is stored in the database."
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json: { schema: { $ref: "#/components/schemas/AssistantPublicAsk" } }
+          multipart/form-data: { schema: { type: object, required: [language, audio], properties: { language: { $ref: "#/components/schemas/AssistantLanguage" }, conversationId: { type: string, format: uuid }, country: { type: string, pattern: "^[A-Z]{2}$" }, audio: { type: string, contentMediaType: audio/* } } } }
+      responses:
+        "201": { description: Answer, content: { application/json: { schema: { $ref: "#/components/schemas/AssistantPublicAnswer" } } } }
+        "422": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
+  /v1/assistant/public/messages/{id}/audio:
+    get:
+      tags: [assistant]
+      operationId: assistant_public_audio
+      summary: A public answer read aloud in Twi, Fante, Ewe, Ga or Dagbani (kept for an hour).
+      security: []
+      parameters: [{ $ref: "#/components/parameters/IdPath" }]
+      responses:
+        "200": { description: Audio, content: { audio/wav: { schema: { type: string, format: binary } } } }
+        "404": { $ref: "#/components/responses/Problem" }
+        "503": { $ref: "#/components/responses/Problem" }
   /v1/assistant/translate:
     post:
       tags: [assistant]
@@ -3782,6 +3817,30 @@ components:
         language: { $ref: "#/components/schemas/AssistantLanguage" }
         text: { type: string, maxLength: 500, examples: ["Aburow boɔ yɛ sɛn wɔ Techiman?"] }
         conversationId: { type: string, format: uuid }
+    AssistantPublicStatus:
+      type: object
+      required: [enabled, languages, translation, dailyLimit, remainingToday]
+      properties:
+        enabled: { type: boolean }
+        translation: { type: boolean }
+        languages: { type: array, items: { type: object, required: [code, name, voice], properties: { code: { $ref: "#/components/schemas/AssistantLanguage" }, name: { type: string }, voice: { type: boolean } } } }
+        dailyLimit: { type: integer, examples: [5] }
+        remainingToday: { type: integer, examples: [4] }
+    AssistantPublicAsk:
+      type: object
+      required: [language, text]
+      properties:
+        language: { $ref: "#/components/schemas/AssistantLanguage" }
+        text: { type: string, maxLength: 500 }
+        conversationId: { type: string, format: uuid }
+        country: { type: string, pattern: "^[A-Z]{2}$", description: The country of the page the visitor is on (default GH) }
+    AssistantPublicAnswer:
+      allOf:
+        - $ref: "#/components/schemas/AssistantMessage"
+        - type: object
+          required: [remainingToday]
+          properties:
+            remainingToday: { type: integer, examples: [4] }
     AssistantFact:
       type: object
       required: [kind, commodity]

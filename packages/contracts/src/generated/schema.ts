@@ -989,6 +989,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/assistant/public/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** For the Ask AI button on public pages (no account needed): whether it's on, its languages, and how many questions this visitor has left today. */
+        get: operations["assistant_public_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assistant/public/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask from a public page without an account, by text or a voice recording (local languages). Same data-only answers as the signed-in assistant. Limited per visitor per day and site-wide per day; follow-ups keep context for an hour via conversationId. Nothing is stored in the database. */
+        post: operations["assistant_public_ask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/assistant/public/messages/{id}/audio": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A public answer read aloud in Twi, Fante, Ewe, Ga or Dagbani (kept for an hour). */
+        get: operations["assistant_public_audio"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/assistant/translate": {
         parameters: {
             query?: never;
@@ -4898,6 +4949,31 @@ export interface components {
             /** Format: uuid */
             conversationId?: string;
         };
+        AssistantPublicStatus: {
+            enabled: boolean;
+            translation: boolean;
+            languages: {
+                code: components["schemas"]["AssistantLanguage"];
+                name: string;
+                voice: boolean;
+            }[];
+            /** @example 5 */
+            dailyLimit: number;
+            /** @example 4 */
+            remainingToday: number;
+        };
+        AssistantPublicAsk: {
+            language: components["schemas"]["AssistantLanguage"];
+            text: string;
+            /** Format: uuid */
+            conversationId?: string;
+            /** @description The country of the page the visitor is on (default GH) */
+            country?: string;
+        };
+        AssistantPublicAnswer: components["schemas"]["AssistantMessage"] & {
+            /** @example 4 */
+            remainingToday: number;
+        };
         /** @description A figure the answer used, exactly as AgriPrice holds it. kind=price has market, amount, observedAt; kind=forecast has place, horizonMonths, targetDate, low, mid, high. */
         AssistantFact: {
             /** @enum {string} */
@@ -7661,6 +7737,84 @@ export interface operations {
         };
     };
     assistant_audio: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Audio */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "audio/wav": string;
+                };
+            };
+            404: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    assistant_public_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantPublicStatus"];
+                };
+            };
+        };
+    };
+    assistant_public_ask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssistantPublicAsk"];
+                "multipart/form-data": {
+                    language: components["schemas"]["AssistantLanguage"];
+                    /** Format: uuid */
+                    conversationId?: string;
+                    country?: string;
+                    audio: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Answer */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantPublicAnswer"];
+                };
+            };
+            422: components["responses"]["Problem"];
+            429: components["responses"]["Problem"];
+            503: components["responses"]["Problem"];
+        };
+    };
+    assistant_public_audio: {
         parameters: {
             query?: never;
             header?: never;

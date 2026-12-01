@@ -59,7 +59,7 @@ describe("tools", () => {
       { marketName: { en: "Ejura" }, value: { display: { amount: "3.90", currency: "GHS", unit: "kg" } }, observedAt: old, changePctWoW: null },
     ]) } });
     const facts: Fact[] = [];
-    const r = await runTool("get_latest_prices", { commodity_id: MAIZE, price_type: "wholesale", region_id: null }, d, { user, regionId: null, facts });
+    const r = await runTool("get_latest_prices", { commodity_id: MAIZE, price_type: "wholesale", region_id: null }, d, { user, country: "GH", regionId: null, facts });
     const out = JSON.parse(r.content);
     expect(r.isError).toBe(false);
     expect(out.markets.map((m: { stale: boolean }) => m.stale)).toEqual([false, true]);
@@ -70,15 +70,15 @@ describe("tools", () => {
   it("explains a withheld forecast instead of returning numbers", async () => {
     const d = deps({ forecasts: { get: vi.fn().mockResolvedValue({ status: "insufficient_data", reasons: ["stale_data"], lastObservedAt: "2023-07-15", horizons: [] }) } });
     const facts: Fact[] = [];
-    const out = JSON.parse((await runTool("get_price_forecast", { commodity_id: MAIZE, price_type: "wholesale", market_id: MARKET, region_id: null }, d, { user, regionId: null, facts })).content);
+    const out = JSON.parse((await runTool("get_price_forecast", { commodity_id: MAIZE, price_type: "wholesale", market_id: MARKET, region_id: null }, d, { user, country: "GH", regionId: null, facts })).content);
     expect(out).toMatchObject({ status: "withheld", reasons: ["stale_data"], lastPriceDate: "2023-07-15" });
     expect(facts).toEqual([]);
   });
 
   it("rejects made-up ids and asks for a region when the farmer has none", async () => {
-    const r1 = await runTool("get_latest_prices", { commodity_id: "maize", price_type: "wholesale", region_id: null }, deps(), { user, regionId: null, facts: [] });
+    const r1 = await runTool("get_latest_prices", { commodity_id: "maize", price_type: "wholesale", region_id: null }, deps(), { user, country: "GH", regionId: null, facts: [] });
     expect(r1.isError).toBe(true);
-    const r2 = await runTool("get_weather_advice", { region_id: null }, deps(), { user, regionId: null, facts: [] });
+    const r2 = await runTool("get_weather_advice", { region_id: null }, deps(), { user, country: "GH", regionId: null, facts: [] });
     expect(JSON.parse(r2.content).error).toMatch(/region/);
   });
 });

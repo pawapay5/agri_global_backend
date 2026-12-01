@@ -13,7 +13,7 @@ import { money, shortDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { QueryState } from "./common";
 
-const LANGS = ["twi", "fat", "ewe", "gaa", "dag", "eng"] as const satisfies readonly AssistantLanguage[];
+export const LANGS = ["twi", "fat", "ewe", "gaa", "dag", "eng"] as const satisfies readonly AssistantLanguage[];
 const TABS = ["ask", "translate"] as const;
 const MAX_CHARS = 500;
 /** The app's own locales mapped to the assistant's languages (Khaya codes), so a Twi user starts in Twi. */
@@ -62,7 +62,7 @@ export function Assistant() {
   );
 }
 
-function LanguageSelect({ id, value, onChange, options, label }: { id: string; value: AssistantLanguage; onChange: (v: AssistantLanguage) => void; options: AssistantLanguage[]; label: string }) {
+export function LanguageSelect({ id, value, onChange, options, label }: { id: string; value: AssistantLanguage; onChange: (v: AssistantLanguage) => void; options: AssistantLanguage[]; label: string }) {
   const t = useTranslations("asst");
   return (
     <div className="space-y-1">
@@ -154,7 +154,7 @@ function Ask({ languages, used, limit, retention }: { languages: AssistantLangua
 }
 
 /** Tap to start, tap to stop. The recording is converted to WAV on the device before it's sent. */
-function VoiceButton({ onAudio, disabled }: { onAudio: (wav: Blob) => void; disabled: boolean }) {
+export function VoiceButton({ onAudio, disabled }: { onAudio: (wav: Blob) => void; disabled: boolean }) {
   const t = useTranslations("asst");
   const fb = useFeedback();
   const rec = useRef<Awaited<ReturnType<typeof startRecording>> | null>(null);
@@ -194,7 +194,8 @@ function VoiceButton({ onAudio, disabled }: { onAudio: (wav: Blob) => void; disa
   );
 }
 
-function Exchange({ m }: { m: AssistantMessage }) {
+/** One question and its answer. `audioUrl` gives the spoken answer's address (signed-in or public). */
+export function Exchange({ m, audioUrl = answerAudioUrl }: { m: AssistantMessage; audioUrl?: (id: string) => string }) {
   const t = useTranslations("asst");
   const locale = useLocale();
   const [english, setEnglish] = useState(false);
@@ -220,7 +221,7 @@ function Exchange({ m }: { m: AssistantMessage }) {
           </div>
         ) : null}
         <div className="flex flex-wrap items-center gap-2">
-          {m.hasVoice ? <Listen id={m.id} /> : null}
+          {m.hasVoice ? <Listen src={audioUrl(m.id)} /> : m.language === "eng" ? <SpeakEnglish text={m.answer} /> : null}
           {m.translated ? <Button type="button" size="sm" variant="ghost" onClick={() => setEnglish((v) => !v)} aria-pressed={english}>{english ? t("hideEnglish") : t("showEnglish")}</Button> : null}
           {m.translated ? <span className="text-xs text-muted-fg">{t("machineTranslated")}</span> : null}
         </div>
@@ -229,9 +230,9 @@ function Exchange({ m }: { m: AssistantMessage }) {
   );
 }
 
-const htmlLang = (l: string) => ({ twi: "tw", fat: "fat", ewe: "ee", gaa: "gaa", dag: "dag", eng: "en" } as Record<string, string>)[l] ?? "en";
+export const htmlLang = (l: string) => ({ twi: "tw", fat: "fat", ewe: "ee", gaa: "gaa", dag: "dag", eng: "en" } as Record<string, string>)[l] ?? "en";
 
-function Listen({ id }: { id: string }) {
+function Listen({ src }: { src: string }) {
   const t = useTranslations("asst");
   const fb = useFeedback();
   const audio = useRef<HTMLAudioElement | null>(null);
@@ -241,7 +242,7 @@ function Listen({ id }: { id: string }) {
     if (state === "playing") { audio.current?.pause(); setState("idle"); return; }
     let a = audio.current;
     if (!a) {
-      a = new Audio(answerAudioUrl(id));
+      a = new Audio(src);
       a.addEventListener("ended", () => setState("idle"));
       a.addEventListener("error", () => { setState("idle"); audio.current = null; fb.error(t("audioFailed")); });
       audio.current = a;
@@ -253,6 +254,35 @@ function Listen({ id }: { id: string }) {
     <Button type="button" size="sm" variant="outline" onClick={toggle} disabled={state === "loading"} aria-pressed={state === "playing"}>
       {state === "playing" ? <Pause aria-hidden className="size-4" /> : <Play aria-hidden className="size-4" />}
       {state === "loading" ? t("loadingAudio") : state === "playing" ? t("pause") : t("listen")}
+    </Button>
+  );
+}
+
+/**
+ * English answers read aloud by the device's own voice (Web Speech API): free, works offline, nothing is sent anywhere.
+ * Khaya voices the Ghanaian languages; this covers English. Hidden where the browser has no speech voices.
+ */
+function SpeakEnglish({ text }: { text: string }) {
+  const t = useTranslations("asst");
+  const [speaking, setSpeaking] = useState(false);
+  const supported = typeof window !== "undefined" && "speechSynthesis" in window;
+  useEffect(() => () => { if (supported && speaking) window.speechSynthesis.cancel(); }, [supported, speaking]);
+  if (!supported) return null;
+  const toggle = () => {
+    if (speaking) { window.speechSynthesis.cancel(); setSpeaking(false); return; }
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = "en-GB";
+    u.rate = 0.95;
+    u.onend = () => setSpeaking(false);
+    u.onerror = () => setSpeaking(false);
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(u);
+    setSpeaking(true);
+  };
+  return (
+    <Button type="button" size="sm" variant="outline" onClick={toggle} aria-pressed={speaking}>
+      {speaking ? <Pause aria-hidden className="size-4" /> : <Play aria-hidden className="size-4" />}
+      {speaking ? t("pause") : t("listen")}
     </Button>
   );
 }

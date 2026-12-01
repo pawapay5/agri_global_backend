@@ -15,7 +15,8 @@ export type Fact =
   | { kind: "forecast"; commodity: string; place: string; priceType: string; horizonMonths: number; targetDate: string; low: string; mid: string; high: string; currency: string; unit: string; confidence: string | null };
 
 export interface ToolDeps { sql: Sql; catalogue: CatalogueService; prices: PricesService; forecasts: ForecastsService; insights: InsightsService }
-export interface ToolContext { user: AuthUser; regionId: string | null; facts: Fact[] }
+/** user is null for a visitor on a public page: lookups then use the page's country and default display settings. */
+export interface ToolContext { user: AuthUser | null; country: string; regionId: string | null; facts: Fact[] }
 
 const PRICE_TYPES = ["wholesale", "retail", "farmgate"] as const;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -101,7 +102,7 @@ async function regionCentroid(sql: Sql, regionId: string) {
 }
 
 async function dispatch(name: string, input: Input, d: ToolDeps, ctx: ToolContext): Promise<unknown> {
-  const country = ctx.user.country;
+  const country = ctx.country;
   switch (name) {
     case "find_crop_or_place": {
       const q = str(input.query)?.slice(0, 80);

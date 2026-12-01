@@ -79,6 +79,9 @@ x-backend-env: &backend-env
   ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
   ASSISTANT_MODEL: ${ASSISTANT_MODEL:-claude-opus-5-5}
   ASSISTANT_DAILY_LIMIT: ${ASSISTANT_DAILY_LIMIT:-20}
+  # Ask AI on public pages (no account): per visitor (by IP) per day, and for all visitors together per day.
+  ASSISTANT_PUBLIC_DAILY_LIMIT: ${ASSISTANT_PUBLIC_DAILY_LIMIT:-5}
+  ASSISTANT_PUBLIC_DAILY_CAP: ${ASSISTANT_PUBLIC_DAILY_CAP:-300}
   KHAYA_API_KEY: ${KHAYA_API_KEY:-}
   KHAYA_BASE_URL: ${KHAYA_BASE_URL:-https://api.khaya.ai}
   KHAYA_AUTH: ${KHAYA_AUTH:-bearer}
