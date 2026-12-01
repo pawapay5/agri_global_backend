@@ -2343,6 +2343,34 @@ paths:
       responses:
         "200": { description: Reviewed row, content: { application/json: { schema: { type: object, additionalProperties: true } } } }
         "403": { $ref: "#/components/responses/Problem" }
+  /v1/admin/knowledge/pest_diseases/{id}/photos:
+    get:
+      tags: [admin]
+      operationId: admin_pest_photos
+      summary: A pest or disease entry's photos with their image addresses (for the admin form).
+      parameters: [{ $ref: "#/components/parameters/IdPath" }]
+      responses:
+        "200": { description: The entry's photos, content: { application/json: { schema: { $ref: "#/components/schemas/PestPhotos" } } } }
+        "404": { $ref: "#/components/responses/Problem" }
+    post:
+      tags: [admin]
+      operationId: admin_pest_photo_upload
+      summary: "Add a photo to a pest or disease entry (up to 8), with an optional caption and credit. Like any edit, it clears the agronomist sign-off until the entry is reviewed again."
+      parameters: [{ $ref: "#/components/parameters/IdPath" }]
+      requestBody: { required: true, content: { multipart/form-data: { schema: { type: object, required: [file], properties: { file: { type: string, contentMediaType: image/* }, caption: { type: string, maxLength: 200 }, credit: { type: string, maxLength: 120 } } } } } }
+      responses:
+        "201": { description: The entry's photos, content: { application/json: { schema: { $ref: "#/components/schemas/PestPhotos" } } } }
+        "404": { $ref: "#/components/responses/Problem" }
+        "422": { $ref: "#/components/responses/Problem" }
+  /v1/admin/knowledge/pest_diseases/{id}/photos/{index}:
+    delete:
+      tags: [admin]
+      operationId: admin_pest_photo_remove
+      summary: Remove one photo (by its position) from a pest or disease entry; clears the sign-off like any edit.
+      parameters: [{ $ref: "#/components/parameters/IdPath" }, { name: index, in: path, required: true, schema: { type: integer, minimum: 0 } }]
+      responses:
+        "200": { description: The entry's photos, content: { application/json: { schema: { $ref: "#/components/schemas/PestPhotos" } } } }
+        "404": { $ref: "#/components/responses/Problem" }
   /v1/admin/knowledge/{table}/{id}/revisions:
     get:
       tags: [admin]
@@ -3841,6 +3869,21 @@ components:
         language: { $ref: "#/components/schemas/AssistantLanguage" }
         text: { type: string, maxLength: 500, examples: ["Aburow boɔ yɛ sɛn wɔ Techiman?"] }
         conversationId: { type: string, format: uuid }
+    PestPhotos:
+      type: object
+      required: [id, photos]
+      properties:
+        id: { type: string, format: uuid }
+        photos:
+          type: array
+          items:
+            type: object
+            required: [index, urls]
+            properties:
+              index: { type: integer }
+              urls: { type: object, additionalProperties: { type: [string, "null"] } }
+              caption: { type: object, additionalProperties: { type: string } }
+              credit: { type: [string, "null"] }
     AssistantPublicStatus:
       type: object
       required: [enabled, languages, translation, dailyLimit, remainingToday]

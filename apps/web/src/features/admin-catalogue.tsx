@@ -6,6 +6,9 @@ import { parseAsString, parseAsStringLiteral, useQueryStates } from "nuqs";
 import { useState } from "react";
 import { EmptyState } from "@/components/agri/empty-state";
 import { useFeedback, useProblemMessage } from "@/components/feedback/feedback";
+import { FertiliserRuleForm } from "./admin-fertiliser";
+import { CropGuideForm } from "./admin-guide";
+import { PestForm } from "./admin-pest";
 import { Button, Card, FieldError, Input, Label, Skeleton } from "@/components/ui/primitives";
 import { ADMIN_TABLES, field, KNOWLEDGE_TABLES, REVISION_TABLES, useAdminTable, useKnowledgeReview, useRevisions, useTableMutations, type AdminTable, type Row } from "@/lib/api/admin";
 import { relativeTime } from "@/lib/format";
@@ -53,6 +56,8 @@ export function CatalogueEditor() {
   const rows = (list.data?.pages.flatMap((p) => p.data) ?? []) as Row[];
   const cols = columnsFor(rows);
   const [editing, setEditing] = useState<Row | "new" | null>(null);
+  // Fertiliser plans get a proper form; "Edit as JSON" switches to the raw editor for anything unusual.
+  const [asJson, setAsJson] = useState(false);
   const [history, setHistory] = useState<string | null>(null);
   const muts = useTableMutations(table);
   const review = useKnowledgeReview(table);
@@ -112,7 +117,13 @@ export function CatalogueEditor() {
           {list.hasNextPage ? <div className="border-t border-border p-3"><Button variant="outline" size="sm" onClick={() => void list.fetchNextPage()}>{t("loadMore")}</Button></div> : null}
         </Card>
       )}
-      {editing ? <RowEditor table={table} row={editing === "new" ? null : editing} template={rows[0]} onClose={() => setEditing(null)} /> : null}
+      {editing && table === "fertiliser_rules" && !asJson
+        ? <FertiliserRuleForm row={editing === "new" ? null : editing} onClose={() => setEditing(null)} onJson={() => setAsJson(true)} />
+        : editing && table === "pest_diseases" && !asJson
+        ? <PestForm row={editing === "new" ? null : editing} onClose={() => setEditing(null)} onJson={() => setAsJson(true)} />
+        : editing && table === "crop_guides" && !asJson
+        ? <CropGuideForm row={editing === "new" ? null : editing} onClose={() => setEditing(null)} onJson={() => setAsJson(true)} />
+        : editing ? <RowEditor table={table} row={editing === "new" ? null : editing} template={rows[0]} onClose={() => { setEditing(null); setAsJson(false); }} /> : null}
       {history ? <Revisions table={table} id={history} onClose={() => setHistory(null)} /> : null}
     </div>
   );

@@ -3323,6 +3323,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/knowledge/pest_diseases/{id}/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A pest or disease entry's photos with their image addresses (for the admin form). */
+        get: operations["admin_pest_photos"];
+        put?: never;
+        /** Add a photo to a pest or disease entry (up to 8), with an optional caption and credit. Like any edit, it clears the agronomist sign-off until the entry is reviewed again. */
+        post: operations["admin_pest_photo_upload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/knowledge/pest_diseases/{id}/photos/{index}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove one photo (by its position) from a pest or disease entry; clears the sign-off like any edit. */
+        delete: operations["admin_pest_photo_remove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/knowledge/{table}/{id}/revisions": {
         parameters: {
             query?: never;
@@ -4982,6 +5017,20 @@ export interface components {
             text: string;
             /** Format: uuid */
             conversationId?: string;
+        };
+        PestPhotos: {
+            /** Format: uuid */
+            id: string;
+            photos: {
+                index: number;
+                urls: {
+                    [key: string]: string | null;
+                };
+                caption?: {
+                    [key: string]: string;
+                };
+                credit?: string | null;
+            }[];
         };
         AssistantPublicStatus: {
             enabled: boolean;
@@ -12031,6 +12080,85 @@ export interface operations {
                 };
             };
             403: components["responses"]["Problem"];
+        };
+    };
+    admin_pest_photos: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The entry's photos */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PestPhotos"];
+                };
+            };
+            404: components["responses"]["Problem"];
+        };
+    };
+    admin_pest_photo_upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    file: string;
+                    caption?: string;
+                    credit?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The entry's photos */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PestPhotos"];
+                };
+            };
+            404: components["responses"]["Problem"];
+            422: components["responses"]["Problem"];
+        };
+    };
+    admin_pest_photo_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["IdPath"];
+                index: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The entry's photos */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PestPhotos"];
+                };
+            };
+            404: components["responses"]["Problem"];
         };
     };
     admin_knowledge_revisions: {
