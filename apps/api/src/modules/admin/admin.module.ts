@@ -6,6 +6,7 @@ import { AuthUser, CurrentUser, RoleName, Roles } from "../../common/auth/auth.c
 import { AuditService } from "../../common/audit/audit.service";
 import { Sql } from "../../common/db/database.module";
 import { AppError } from "../../common/http/problem";
+import { refreshWebContent, WEB_CONTENT_TABLES } from "../../common/http/web-revalidate";
 import { cursor } from "../../common/http/request-context";
 import { QueueService } from "../../common/queue/queues";
 import { Cache } from "../../common/redis/redis.module";
@@ -35,7 +36,7 @@ const TABLES: Record<string, { pk: string; country?: string; jsonCols?: string[]
   markets: { pk: "id", country: "country_iso2", jsonCols: ["name"], readonly: ["search", "location"], geo: true },
   regions: { pk: "id", country: "country_iso2", jsonCols: ["name"], readonly: ["geom", "centroid"] },
   data_sources: { pk: "id", country: "country_iso2", jsonCols: ["config"] },
-  agro_advice_rules: { pk: "id", country: "country_iso2", jsonCols: ["condition"] },
+  agro_advice_rules: { pk: "id", country: "country_iso2", jsonCols: ["condition", "message"] },
   export_requirements: { pk: "id", jsonCols: ["title", "description"] },
   notification_templates: { pk: "id" },
   plans: { pk: "code", jsonCols: ["name", "prices", "entitlements", "provider_ids"] },
@@ -184,6 +185,7 @@ export class AdminService {
       .catch((e) => { throw AppError.unprocessable("db_constraint", (e as Error).message.split("\n")[0]!); });
     await this.audit.record({ actorId: actor.id, action: `admin.${name}.create`, entity: name, entityId: String(row![t.pk]), data: body });
     await this.cache.del("cat:categories");
+    if (WEB_CONTENT_TABLES.has(name)) void refreshWebContent();
     return row;
   }
 
@@ -197,6 +199,7 @@ export class AdminService {
       [...Object.values(v), id, ...(scope ? [actor.country] : [])]).catch((e) => { throw AppError.unprocessable("db_constraint", (e as Error).message.split("\n")[0]!); });
     if (!row) throw AppError.notFound("row");
     await this.audit.record({ actorId: actor.id, action: `admin.${name}.update`, entity: name, entityId: id, data: body });
+    if (WEB_CONTENT_TABLES.has(name)) void refreshWebContent();
     return row;
   }
 
@@ -207,6 +210,7 @@ export class AdminService {
       .catch(() => { throw AppError.conflict("row_in_use", "This row is referenced by other data; deactivate it instead"); });
     if (!n) throw AppError.notFound("row");
     await this.audit.record({ actorId: actor.id, action: `admin.${name}.delete`, entity: name, entityId: id });
+    if (WEB_CONTENT_TABLES.has(name)) void refreshWebContent();
   }
 
   /** Agronomist sign-off (the reviewer can't be the last editor's own unreviewed draft trick: sign-off is tied to the current version). */
@@ -220,6 +224,7 @@ export class AdminService {
       [id, actor.id, actor.role === "agronomist" ? actor.country : null, d.publish !== false]);
     if (!row) throw AppError.notFound("row");
     await this.audit.record({ actorId: actor.id, action: `knowledge.${table}.reviewed`, entity: table, entityId: id, data: { version: (row as { version: number }).version, note: d.note } });
+    void refreshWebContent(); // a signed-off guide or pest entry goes live on the public pages now
     return row;
   }
 
