@@ -15,7 +15,8 @@ import { useCart, useFavourite, useFavourites, useListing, useListings, useMakeO
 import { useCommodities, useMe, useRegions } from "@/lib/api/queries";
 import { money, number, pctPlain, unitLabel } from "@/lib/format";
 import { cn, pick } from "@/lib/utils";
-import { isHttp } from "./market-common";
+import { ListingTile } from "@/components/market/listing-tile";
+import { PhotoGallery } from "@/components/market/photo-gallery";
 
 const SORTS = ["recent", "lowest", "highest"] as const;
 const TYPES = ["all", "product", "service"] as const;
@@ -54,27 +55,17 @@ export function MarketplaceNav() {
 export function ListingCard({ l }: { l: S["Listing"] }) {
   const t = useTranslations("mp");
   const locale = useLocale();
-  const photo = l.photos?.[0]?.urls?.medium;
+  const unit = unitLabel(l.unit);
+  const details = [
+    ...(l.quantity ? [t("availableShort", { qty: number(l.quantity, locale), unit })] : []),
+    ...(l.distanceKm != null ? [t("km", { km: number(l.distanceKm, locale, { digits: 0 }) })] : []),
+  ];
   return (
-    <Link href={`/app/marketplace/${l.id}`} className="block h-full rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-ring">
-      <Card className="flex h-full flex-col gap-2 overflow-hidden p-0 transition-shadow hover:shadow-md">
-        <div className="aspect-[4/3] bg-muted">
-          {isHttp(photo) ? (
-            // eslint-disable-next-line @next/next/no-img-element -- seller upload from our storage
-            <img src={photo} alt="" className="size-full object-cover" loading="lazy" />
-          ) : <span className="grid size-full place-items-center text-muted-fg"><Package aria-hidden className="size-8" /></span>}
-        </div>
-        <div className="flex flex-1 flex-col gap-1 px-4 pb-4">
-          <p className="line-clamp-2 font-semibold">{l.title}</p>
-          <p className="text-lg font-semibold tabular">{money(l.pricePerUnit, l.currency ?? "", locale)} <span className="text-xs font-normal text-muted-fg">{t("perUnit", { unit: unitLabel(l.unit) })}</span></p>
-          <p className="mt-auto flex flex-wrap items-center gap-x-2 text-xs text-muted-fg">
-            <span className="inline-flex items-center gap-1">{l.seller?.verified ? <BadgeCheck aria-label={t("verified")} className="size-3.5 text-brand" /> : null}{l.seller?.displayName}</span>
-            {l.distanceKm != null ? <span>· {t("km", { km: number(l.distanceKm, locale, { digits: 0 }) })}</span> : null}
-            {l.status === "low_stock" || l.status === "sold_out" ? <Badge tone="forecast">{t(`status_${l.status}`)}</Badge> : null}
-          </p>
-        </div>
-      </Card>
-    </Link>
+    <ListingTile href={`/app/marketplace/${l.id}`} title={l.title ?? ""} photo={l.photos?.[0]?.urls}
+      price={<>{money(l.pricePerUnit, l.currency ?? "", locale)} <span className="text-xs font-normal text-muted-fg">{t("perUnit", { unit })}</span></>}
+      details={details} seller={{ name: l.seller?.displayName, verified: l.seller?.verified }}
+      chip={l.status === "low_stock" || l.status === "sold_out" ? t(`status_${l.status}`) : null}
+      verifiedLabel={t("verified")} noPhotoLabel={t("noPhoto")} />
   );
 }
 
@@ -191,7 +182,6 @@ export function ListingDetail({ id }: { id: string }) {
   const [qty, setQty] = useState("");
   const [offerPrice, setOfferPrice] = useState("");
   const [showOffer, setShowOffer] = useState(false);
-  const [photo, setPhoto] = useState(0);
 
   if (listing.isPending) return <Skeleton className="h-96" />;
   if (listing.isError || !listing.data) return <EmptyState icon={Package} title={t("status_removed")} />;
@@ -202,7 +192,6 @@ export function ListingDetail({ id }: { id: string }) {
   const lastLot = min < listedMin;
   const mine = l.sellerId === me.data?.id;
   const buyable = !mine && (l.status === "active" || l.status === "low_stock");
-  const photos = (l.photos ?? []).filter((p) => isHttp(p.urls?.medium));
   const bad = qty !== "" && qtyProblem(qty, min, max);
 
   const add = () => {
@@ -218,25 +207,13 @@ export function ListingDetail({ id }: { id: string }) {
   return (
     <div className="grid gap-6 lg:grid-cols-5">
       <div className="space-y-4 lg:col-span-3">
-        <Card className="space-y-3 p-3">
-          {photos.length ? (
-            <>
-              {/* eslint-disable-next-line @next/next/no-img-element -- seller upload from our storage */}
-              <img src={photos[photo]?.urls.large && isHttp(photos[photo]?.urls.large) ? photos[photo]!.urls.large : photos[photo]!.urls.medium} alt={t("photos", { title: l.title ?? "" })} className="aspect-[4/3] w-full rounded-xl object-cover" />
-              {photos.length > 1 ? (
-                <ul className="flex gap-2" aria-label={t("photos", { title: l.title ?? "" })}>
-                  {photos.map((p, i) => (
-                    <li key={p.id}><button type="button" onClick={() => setPhoto(i)} aria-pressed={i === photo} aria-label={`${i + 1} / ${photos.length}`} className={cn("overflow-hidden rounded-lg ring-offset-2", i === photo && "ring-2 ring-ring")}>
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={isHttp(p.urls.thumb) ? p.urls.thumb : p.urls.medium} alt="" className="size-16 object-cover" />
-                    </button></li>
-                  ))}
-                </ul>
-              ) : null}
-            </>
-          ) : <div className="grid aspect-[4/3] place-items-center rounded-xl bg-muted text-sm text-muted-fg">{t("noPhotos")}</div>}
-        </Card>
-        {l.description ? <Card><p className="whitespace-pre-wrap text-sm">{l.description}</p></Card> : null}
+        <PhotoGallery photos={l.photos ?? []} title={l.title ?? ""} />
+        {l.description ? (
+          <Card className="space-y-2">
+            <CardTitle className="text-base">{t("aboutListing")}</CardTitle>
+            <p className="whitespace-pre-wrap text-sm leading-relaxed">{l.description}</p>
+          </Card>
+        ) : null}
         <Card className="space-y-3">
           <CardTitle>{t("reviews")}</CardTitle>
           {!reviews.data?.data.length ? <p className="text-sm text-muted-fg">{t("noRating")}</p> : (
@@ -253,7 +230,7 @@ export function ListingDetail({ id }: { id: string }) {
       <div className="space-y-4 lg:col-span-2">
         <Card className="space-y-3">
           <div className="flex items-start justify-between gap-3">
-            <h1 className="text-xl font-bold">{l.title}</h1>
+            <h1 className="text-2xl font-bold leading-tight">{l.title}</h1>
             {!mine ? (
               <button type="button" onClick={() => fav.mutate({ id: l.id!, on: !l.favourite }, { onError: (e) => fb.error(problem(e as never)) })} aria-pressed={Boolean(l.favourite)}
                 className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-sm hover:bg-muted">
@@ -267,7 +244,7 @@ export function ListingDetail({ id }: { id: string }) {
               <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0" />{t(l.priceFlag === "far_below_market" ? "priceLow" : "priceHigh", { pct: pctPlain(l.priceDeviationPct, locale, 0) })}
             </p>
           ) : null}
-          <ul className="space-y-1 text-sm text-muted-fg">
+          <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border text-sm [&>li]:px-3 [&>li]:py-2">
             <li>{t("available", { qty: number(max, locale), unit })}{l.status !== "active" ? <Badge tone="forecast" className="ms-2">{t(`status_${l.status}`)}</Badge> : null}</li>
             {lastLot ? <li className="font-medium text-foreground">{t("lastLot", { qty: number(max, locale), unit, min: number(listedMin, locale) })}</li>
               : min ? <li>{t("minOrder", { qty: number(min, locale), unit })}</li> : null}

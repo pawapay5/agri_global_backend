@@ -623,7 +623,12 @@
     "perUnit": "per {unit}",
     "viewListing": "View listing",
     "responds": "Usually replies in {mins} min",
-    "orderNow": "Order now"
+    "orderNow": "Order now",
+    "noPhoto": "No photo",
+    "available": "{qty} {unit} available",
+    "aboutListing": "About this listing",
+    "details": "Details",
+    "lowStock": "Low stock"
   },
   "dash": {
     "updated": "Prices updated {time}",
@@ -1277,7 +1282,10 @@
     "searchBtn": "Search",
     "problem_offer_expired": "The accepted offer has expired",
     "delivery_export": "Freight",
-    "lastLot": "Only {qty} {unit} left: you can buy all of it, even though the usual minimum order is {min} {unit}."
+    "lastLot": "Only {qty} {unit} left: you can buy all of it, even though the usual minimum order is {min} {unit}.",
+    "noPhoto": "No photo",
+    "availableShort": "{qty} {unit} available",
+    "aboutListing": "About this listing"
   },
   "disp": {
     "title": "Dispute",
@@ -2364,5 +2372,15 @@
     "loadFailed": "The assistant couldn't be reached. Check your connection and try again.",
     "off": "The assistant isn't available right now. Prices and markets on this site still work as usual.",
     "disclaimer": "Answers use AgriPrice's latest recorded prices and forecasts. Forecasts are estimates; check before you trade."
+  },
+  "gallery": {
+    "gallery": "Photo gallery",
+    "photos": "Photos of {title}",
+    "photoOf": "Photo {n} of {total}: {title}",
+    "previous": "Previous photo",
+    "next": "Next photo",
+    "thumbnails": "All photos",
+    "show": "Show photo {n}",
+    "none": "No photos yet"
   }
 }

@@ -5,6 +5,7 @@
 /* Brand tokens (from the AgriPrice GH mockups). Light first; dark overrides below. */
 :root {
   --brand: #0f5132;          /* deep green */
+  --brand-hover: #0b3f27;    /* one solid step darker for hover/press: no fades or gradients */
   --brand-fg: #ffffff;
   --leaf: #3bb54a;           /* leaf green */
   --forecast: #f59e0b;       /* forecast orange */
@@ -56,6 +57,7 @@
 
 .dark {
   --brand: #3bb54a;
+  --brand-hover: #4cc65b;
   --brand-fg: #06170e;
   --surface: #0b1410;
   --background: #08110d;
@@ -91,6 +93,7 @@
 
 @theme inline {
   --color-brand: var(--brand);
+  --color-brand-hover: var(--brand-hover);
   --color-brand-fg: var(--brand-fg);
   --color-leaf: var(--leaf);
   --color-forecast: var(--forecast);
@@ -128,7 +131,7 @@ body { background: var(--surface); color: var(--foreground); }
 
 /* ── Ask AI (components/public/ask-ai): panel rises in, button breathes until it's first opened ── */
 @keyframes askai-in { from { opacity: 0; transform: translateY(16px) scale(0.98); } to { opacity: 1; transform: none; } }
-@keyframes askai-glow { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--leaf) 45%, transparent); } 50% { box-shadow: 0 0 0 12px transparent; } }
+@keyframes askai-glow { 0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--brand) 35%, transparent); } 50% { box-shadow: 0 0 0 10px transparent; } }
 .askai-panel { animation: askai-in 260ms cubic-bezier(0.16, 1, 0.3, 1); transform-origin: bottom right; }
 .askai-glow { animation: askai-glow 2.4s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .askai-panel, .askai-glow { animation: none; } }
@@ -172,8 +175,8 @@ body { background: var(--surface); color: var(--foreground); }
 .dark { --elev-1: 0 1px 2px rgb(0 0 0 / 0.4); --elev-2: 0 8px 28px -10px rgb(0 0 0 / 0.6); }
 .shadow-elev-1 { box-shadow: var(--elev-1); }
 .shadow-elev-2 { box-shadow: var(--elev-2); }
-/* A faint brand-tinted glow at the top of app and admin pages. */
-.page-backdrop { background: radial-gradient(1200px 400px at 10% -10%, color-mix(in oklab, var(--leaf) 10%, transparent), transparent 70%), var(--surface); }
+/* App and admin page background: the plain surface colour (no decorative glow). */
+.page-backdrop { background: var(--surface); }
 .text-balance { text-wrap: balance; }
 
 @media (prefers-reduced-motion: reduce) {

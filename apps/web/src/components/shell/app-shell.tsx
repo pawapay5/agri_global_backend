@@ -112,7 +112,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <nav aria-label="App" className="flex flex-1 flex-col gap-0.5 overflow-y-auto px-3 pb-3 [scrollbar-width:thin]"><NavLinks variant="side" /></nav>
         <div className="m-3 space-y-3 rounded-2xl border border-border bg-background/60 p-3">
           <div className="flex items-center gap-3">
-            <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-gradient-to-br from-leaf to-brand text-sm font-semibold text-white">
+            <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-brand text-sm font-semibold text-brand-fg">
               {(me.data?.fullName ?? me.data?.email ?? "?").trim().charAt(0).toUpperCase()}
             </span>
             <span className="min-w-0 flex-1">

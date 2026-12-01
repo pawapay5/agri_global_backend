@@ -64,8 +64,8 @@ function AskAiInner() {
       {open ? <Panel signedIn={Boolean(role)} onClose={close} /> : null}
       <button ref={button} type="button" onClick={toggle} aria-expanded={open} aria-controls="askai-panel"
         className={cn(
-          "fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] end-4 z-50 inline-flex h-14 items-center gap-2 rounded-full px-5 font-semibold text-white",
-          "bg-gradient-to-br from-brand to-leaf shadow-lg shadow-brand/30 ring-1 ring-white/20 transition-transform hover:scale-[1.03] active:scale-95",
+          "fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] end-4 z-50 inline-flex h-12 items-center gap-2 rounded-full px-5 text-sm font-semibold",
+          "bg-brand text-brand-fg shadow-elev-2 transition-colors hover:bg-brand-hover active:scale-95",
           "focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-ring/50",
           !seen && !open && "askai-glow",
         )}>
@@ -169,13 +169,13 @@ function Panel({ signedIn, onClose }: { signedIn: boolean; onClose: () => void }
         "askai-panel fixed inset-x-0 bottom-0 z-50 flex max-h-[85dvh] flex-col overflow-hidden rounded-t-3xl border border-border bg-card shadow-2xl",
         "sm:inset-x-auto sm:bottom-[calc(5.5rem+env(safe-area-inset-bottom))] sm:end-4 sm:max-h-[min(70vh,640px)] sm:w-[400px] sm:rounded-3xl",
       )}>
-      <header className="relative flex items-start gap-3 bg-gradient-to-br from-brand to-leaf px-4 py-3.5 text-white">
-        <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-white/15"><Sparkles className="size-5" /></span>
+      <header className="flex items-start gap-3 border-b border-border px-4 py-3.5">
+        <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-brand text-brand-fg"><Sparkles className="size-4" /></span>
         <div className="min-w-0 flex-1">
           <h2 id={titleId} className="font-semibold leading-tight">{t("title")}</h2>
-          <p className="text-xs text-white/85">{t("subtitle")}</p>
+          <p className="text-xs text-muted-fg">{t("subtitle")}</p>
         </div>
-        <button type="button" onClick={onClose} aria-label={t("close")} className="rounded-full p-1.5 hover:bg-white/15"><X aria-hidden className="size-5" /></button>
+        <button type="button" onClick={onClose} aria-label={t("close")} className="rounded-full p-1.5 text-muted-fg hover:bg-muted hover:text-foreground"><X aria-hidden className="size-5" /></button>
       </header>
 
       <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4" aria-live="polite">

@@ -74,7 +74,6 @@ export async function SiteFooter({ locale, country = "gh" }: { locale: string; c
   ];
   return (
     <footer className="relative mt-auto border-t border-border bg-card">
-      <div aria-hidden className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-leaf/60 to-transparent" />
       <div className="mx-auto grid max-w-7xl gap-10 px-4 py-14 text-sm md:grid-cols-[1.4fr_repeat(4,1fr)]">
         <div className="space-y-3">
           <Logo />
