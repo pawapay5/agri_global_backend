@@ -6,7 +6,7 @@ import { IsIn, IsLatitude, IsLongitude, IsOptional, IsString, IsUUID, Length, Ma
 import { Worker } from "bullmq";
 import type Redis from "ioredis";
 import { randomBytes } from "node:crypto";
-import { AuthUser, CurrentUser } from "../../common/auth/auth.common";
+import { AuthUser, CurrentUser, Public } from "../../common/auth/auth.common";
 import { AuditService } from "../../common/audit/audit.service";
 import { Sql } from "../../common/db/database.module";
 import { AppError } from "../../common/http/problem";
@@ -18,7 +18,7 @@ import { PricesModule } from "../prices/prices.module";
 import { PricesService } from "../prices/prices.service";
 import { MediaService } from "../uploads/media.service";
 import { GeoPointDto } from "../users/users.dto";
-import { isoWeek, moderateText, parseMentions, rankFeed, REPUTATION } from "./community.logic";
+import { isoWeek, moderateText, parseMentions, publicName, rankFeed, REPUTATION } from "./community.logic";
 
 class PriceDto {
   @Matches(/^\d{1,12}(\.\d{1,4})?$/) amount: string;
@@ -41,6 +41,11 @@ class FeedQuery extends PagedQuery {
   @IsOptional() @Type(() => Number) @IsLatitude() lat?: number;
   @IsOptional() @Type(() => Number) @IsLongitude() lng?: number;
 }
+class PublicFeedQuery extends PagedQuery {
+  @Transform(upperIso) @Matches(/^[A-Z]{2}$/) country: string;
+  @IsOptional() @IsIn(["price_update", "market_news", "tip", "question"]) type?: string;
+  @IsOptional() @IsUUID() commodity_id?: string;
+}
 class CommentDto { @IsString() @Length(1, 2000) body: string; @IsOptional() @IsUUID() parentId?: string }
 class ReactDto { @IsIn(["like", "helpful", "insightful"]) type: string }
 class AcceptDto { @IsUUID() commentId: string }
@@ -58,12 +63,12 @@ export class CommunityService {
     await this.sql.exec(`INSERT INTO reputation_events (user_id, kind, points, ref_id) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING`, [userId, kind, REPUTATION[kind] ?? 0, refId]);
   }
 
-  private async postDto(p: Record<string, any>, viewerId: string) {
+  private async postDto(p: Record<string, any>, viewerId: string | null) {
     const [author, my, obs] = await Promise.all([
       this.sql.one<{ id: string; name: string | null; rep: number; badges: string[] }>(
         `SELECT u.id, u.full_name AS name, coalesce((SELECT sum(points) FROM reputation_events WHERE user_id = u.id), 0)::int AS rep,
                 coalesce((SELECT array_agg(DISTINCT badge_code) FROM user_badges WHERE user_id = u.id), '{}') AS badges FROM users u WHERE u.id = $1`, [p.author_id]),
-      this.sql.one<{ type: string }>(`SELECT type FROM reactions WHERE post_id = $1 AND user_id = $2`, [p.id, viewerId]),
+      viewerId ? this.sql.one<{ type: string }>(`SELECT type FROM reactions WHERE post_id = $1 AND user_id = $2`, [p.id, viewerId]) : Promise.resolve(undefined),
       p.price_observation_id ? this.sql.one<{ status: string }>(`SELECT status FROM price_observations WHERE id = $1`, [p.price_observation_id]) : Promise.resolve(undefined),
     ]);
     return {
@@ -140,6 +145,42 @@ export class CommunityService {
     const p = await this.sql.one(`SELECT * FROM posts WHERE id = $1`, [id]);
     if (!p || (p.status !== "visible" && p.author_id !== user.id && user.role !== "admin")) throw AppError.notFound("post");
     return this.postDto(p, user.id);
+  }
+
+  // ── public, read-only (signed-out visitors) ──
+  // Newest visible posts of a country, no personal ranking. Authors appear as "First L." with no account id, and nothing
+  // about the viewer is read or returned. Liking and commenting stay signed-in only (the regular endpoints).
+
+  private async publicPostDto(p: Record<string, any>) {
+    const d = await this.postDto(p, null);
+    return { ...d, author: { name: publicName(d.author.name), reputation: d.author.reputation, badges: d.author.badges }, myReaction: null };
+  }
+
+  async publicFeed(q: { country: string; type?: string; commodity_id?: string; cursor?: string; limit: number }) {
+    const off = cursor.decode<{ o: number }>(q.cursor)?.o ?? 0;
+    const rows = await this.sql.many<Record<string, any>>(
+      `SELECT p.* FROM posts p JOIN users u ON u.id = p.author_id
+       WHERE p.country_iso2 = $1 AND p.status = 'visible' AND u.suspended_at IS NULL AND u.deletion_scheduled_at IS NULL
+         AND ($2::text IS NULL OR p.type = $2) AND ($3::uuid IS NULL OR p.commodity_id = $3)
+       ORDER BY p.created_at DESC, p.id DESC LIMIT $4 OFFSET $5`, [q.country, q.type ?? null, q.commodity_id ?? null, q.limit + 1, off]);
+    const page = rows.slice(0, q.limit);
+    return { data: await Promise.all(page.map((p) => this.publicPostDto(p))), nextCursor: rows.length > q.limit ? cursor.encode({ o: off + q.limit }) : null };
+  }
+
+  async publicPost(id: string) {
+    const p = await this.sql.one<Record<string, any>>(
+      `SELECT p.* FROM posts p JOIN users u ON u.id = p.author_id
+       WHERE p.id = $1 AND p.status = 'visible' AND u.suspended_at IS NULL AND u.deletion_scheduled_at IS NULL`, [id]);
+    if (!p) throw AppError.notFound("post");
+    const post = await this.publicPostDto(p);
+    const rows = await this.sql.many<{ id: string; parent_id: string | null; name: string | null; body: string; created_at: Date }>(
+      `SELECT c.id, c.parent_id, u.full_name AS name, c.body, c.created_at FROM comments c JOIN users u ON u.id = c.author_id
+       WHERE c.post_id = $1 AND c.status = 'visible' AND u.suspended_at IS NULL ORDER BY c.created_at`, [id]);
+    const byId = new Map<string, any>();
+    for (const r of rows) byId.set(r.id, { id: r.id, postId: id, parentId: r.parent_id, author: { name: publicName(r.name) }, body: r.body, accepted: r.id === post.acceptedCommentId, replies: [], createdAt: r.created_at.toISOString() });
+    const roots: any[] = [];
+    for (const c of byId.values()) (c.parentId && byId.get(c.parentId) ? byId.get(c.parentId).replies : roots).push(c);
+    return { post, comments: roots.sort((a, b) => Number(b.accepted) - Number(a.accepted)) };
   }
 
   async remove(user: AuthUser, id: string) {
@@ -324,6 +365,20 @@ export class CommunityController {
   async unfollow(@CurrentUser() u: AuthUser, @Param("id", ParseUUIDPipe) id: string) { await this.c.follow(u, id, false); }
 }
 
+/** Read-only community for signed-out visitors (public pages). Writing (posts, comments, reactions) needs an account. */
+@ApiTags("community")
+@Public()
+@Controller("v1/community/public")
+export class PublicCommunityController {
+  constructor(private readonly c: CommunityService) {}
+
+  @Get("feed") @ApiOperation({ operationId: "community_public_feed" })
+  feed(@Query() q: PublicFeedQuery) { return this.c.publicFeed(q); }
+
+  @Get("posts/:id") @ApiOperation({ operationId: "community_public_post" })
+  post(@Param("id", ParseUUIDPipe) id: string) { return this.c.publicPost(id); }
+}
+
 @Injectable()
 export class CommunityScheduler implements OnApplicationBootstrap {
   constructor(private readonly c: CommunityService, private readonly queue: QueueService, @Inject(REDIS) private readonly redis: Redis) {}
@@ -334,5 +389,5 @@ export class CommunityScheduler implements OnApplicationBootstrap {
   }
 }
 
-@Module({ imports: [PricesModule], controllers: [CommunityController], providers: [CommunityService, CommunityScheduler] })
+@Module({ imports: [PricesModule], controllers: [CommunityController, PublicCommunityController], providers: [CommunityService, CommunityScheduler] })
 export class CommunityModule {}

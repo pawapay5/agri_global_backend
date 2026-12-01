@@ -66,3 +66,14 @@ export function moderateText(text: string): { verdict: "allow" | "review" | "blo
   const verdict = reasons.includes("abusive_or_explicit") ? "block" : reasons.length ? "review" : "allow";
   return { verdict, reasons };
 }
+
+/**
+ * How an author appears on public (signed-out) pages: first name and last initial ("Ama Mensah" -> "Ama M."), so full
+ * names of farmers aren't published to the open web. Signed-in members still see the full name.
+ */
+export function publicName(full: string | null | undefined): string | null {
+  const parts = (full ?? "").trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return null;
+  const first = parts[0]!;
+  return parts.length > 1 ? `${first} ${parts[parts.length - 1]!.charAt(0).toUpperCase()}.` : first;
+}

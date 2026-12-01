@@ -14,6 +14,8 @@ export const tags = {
   content: "content",
   listings: (cc: string) => `listings:${cc.toUpperCase()}`,
   listing: (id: string) => `listing:${id}`,
+  community: (cc: string) => `community:${cc.toUpperCase()}`,
+  post: (id: string) => `post:${id}`,
 };
 
 /**
@@ -244,12 +246,27 @@ export async function getListing(id: string) {
   return guard(() => api().GET("/v1/marketplace/listings/{id}", { params: { path: { id } } }));
 }
 
+/** Community, read-only for visitors: newest posts of a country (authors shown as "First L."). */
+export async function getCommunityFeed(cc: string) {
+  "use cache";
+  cacheLife("minutes"); cacheTag(tags.community(cc));
+  return guard(() => api().GET("/v1/community/public/feed", { params: { query: { country: cc.toUpperCase(), limit: 30 } } }));
+}
+
+export async function getCommunityPost(id: string) {
+  "use cache";
+  cacheLife("minutes"); cacheTag(tags.post(id));
+  return guard(() => api().GET("/v1/community/public/posts/{id}", { params: { path: { id } } }));
+}
+
 /**
  * Readable slug that ends in the record's UUID, for records without their own slug (pests, listings):
  * "fall-armyworm-6f1c…". The page reads the id back from the last 36 characters.
  */
 export const idSlug = (title: string, id: string) =>
   `${title.normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 60)}-${id}`.replace(/^-/, "");
+/** A readable slug for a community post (posts have no title): the first words of its text, then its id. */
+export const postSlug = (body: string | undefined, id: string) => idSlug((body ?? "post").split(/\s+/).slice(0, 8).join(" "), id);
 export const idFromSlug = (slug: string) => {
   const m = slug.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
   return m ? m[0].toLowerCase() : null;
