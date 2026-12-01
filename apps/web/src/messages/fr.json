@@ -2054,7 +2054,14 @@
     "translating": "Traduction…",
     "copy": "Copier",
     "copied": "Copié.",
-    "copyFailed": "Impossible de copier. Sélectionnez le texte et copiez-le."
+    "copyFailed": "Impossible de copier. Sélectionnez le texte et copiez-le.",
+    "voiceNeedsHttps": "La voix nécessite une connexion sécurisée (https). Écrivez votre question.",
+    "voiceNoDictation": "Votre navigateur ne prend pas les questions vocales en anglais. Essayez Chrome ou Edge, ou choisissez une langue du Ghana.",
+    "voiceNoRecording": "Ce navigateur ne peut pas enregistrer depuis le micro. Écrivez votre question.",
+    "listening": "Écoute en cours. Parlez, puis appuyez sur Arrêter.",
+    "stopListening": "Arrêter",
+    "noSpeechHeard": "Nous n’avons rien entendu. Appuyez sur Parler et réessayez.",
+    "checkAndSend": "Vérifiez votre question, puis appuyez sur Envoyer."
   },
   "trade": {
     "exportTitle": "Export",

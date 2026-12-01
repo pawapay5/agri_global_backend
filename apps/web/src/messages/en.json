@@ -2215,7 +2215,14 @@
     "translating": "Translating…",
     "copy": "Copy",
     "copied": "Copied.",
-    "copyFailed": "Couldn't copy. Select the text and copy it yourself."
+    "copyFailed": "Couldn't copy. Select the text and copy it yourself.",
+    "voiceNeedsHttps": "Voice needs a secure (https) connection. Type your question instead.",
+    "voiceNoDictation": "Your browser can’t take English voice questions. Try Chrome or Edge, or choose a Ghanaian language.",
+    "voiceNoRecording": "This browser can’t record from the microphone. Type your question instead.",
+    "listening": "Listening. Speak now, then tap Stop.",
+    "stopListening": "Stop",
+    "noSpeechHeard": "We didn’t hear anything. Tap Speak and try again.",
+    "checkAndSend": "Check your question, then tap Send."
   },
   "trade": {
     "exportTitle": "Export",

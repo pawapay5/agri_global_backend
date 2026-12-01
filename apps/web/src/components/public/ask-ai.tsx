@@ -6,11 +6,11 @@ import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore }
 import { FeedbackProvider, useFeedback, useProblemMessage } from "@/components/feedback/feedback";
 import { useSignedInRole } from "@/components/shell/signed-in";
 import { Button } from "@/components/ui/primitives";
-import { defaultLanguage, Exchange, LanguageSelect, VoiceButton } from "@/features/assistant";
+import { defaultLanguage, Exchange, LanguageSelect } from "@/features/assistant";
+import { VoiceInput } from "@/features/voice-input";
 import { Link } from "@/i18n/navigation";
 import { api, ApiError, unwrap } from "@/lib/api/browser";
 import { answerAudioUrl, type AssistantLanguage, type AssistantMessage } from "@/lib/api/assistant";
-import { canRecord } from "@/lib/audio/wav";
 import { cn } from "@/lib/utils";
 
 const MAX_CHARS = 500;
@@ -160,7 +160,6 @@ function Panel({ signedIn, onClose }: { signedIn: boolean; onClose: () => void }
 
   const options = status?.languages ?? [];
   const out = Boolean(status && status.remaining <= 0);
-  const voiceOk = lang !== "eng" && canRecord();
   const suggestions = [t("s1"), t("s2"), t("s3")];
 
   return (
@@ -214,7 +213,7 @@ function Panel({ signedIn, onClose }: { signedIn: boolean; onClose: () => void }
               className="max-h-28 min-h-11 flex-1 resize-none rounded-2xl border border-border bg-background px-3 py-2.5 text-base" />
             <Button type="submit" className="h-11 rounded-2xl" disabled={busy || out || !text.trim()} aria-label={ta("send")}><Send aria-hidden className="size-4 rtl:-scale-x-100" /></Button>
           </div>
-          {voiceOk ? <VoiceButton disabled={busy || out} onAudio={(audio) => void send({ audio })} /> : null}
+          <VoiceInput lang={lang} disabled={busy || out} onAudio={(audio) => void send({ audio })} onText={(q) => { setText(q.slice(0, MAX_CHARS)); input.current?.focus(); }} />
           <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-fg">
             <span>{out ? t("noneLeft") : t("left", { n: status.remaining })}</span>
             {status.signedIn ? (
