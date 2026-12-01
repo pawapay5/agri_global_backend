@@ -6,6 +6,8 @@ import { alternates } from "@/components/seo/json-ld";
 import { PageFallback } from "@/components/ui/page-fallback";
 import { Skeleton } from "@/components/ui/primitives";
 import { Link } from "@/i18n/navigation";
+import { Bug } from "lucide-react";
+import { EmptyState } from "@/components/agri/empty-state";
 import { getPests, idSlug, liveData } from "@/lib/api/public";
 import { defaultCountry } from "@/lib/seo";
 import { pick } from "@/lib/utils";
@@ -26,6 +28,7 @@ async function List({ locale }: { locale: string }) {
   const pests = dc ? await getPests(dc.iso2, locale) : null;
   if (!pests) return <p className="text-muted-fg">{t("unavailable")}</p>;
   const valid = pests.filter((p) => p.id && p.name);
+  if (!valid.length) return <EmptyState icon={Bug} title={t("pestsEmptyTitle")} description={t("pestsEmptyBody")} />;
   return (
     <div className="space-y-8">
       {KINDS.map((k) => {

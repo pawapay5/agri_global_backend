@@ -92,6 +92,8 @@ export function FertiliserCalculator() {
   };
   const p = calc.data;
   const err = calc.error instanceof ApiError ? calc.error : null;
+  // The crop that was actually asked about (the picker may have changed since).
+  const askedCrop = pick((commodities.data?.data ?? []).find((c) => c.id === calc.variables?.commodityId)?.name, locale) || t("thisCrop");
   return (
     <div className="space-y-5">
       <PageTitle title={t("fertiliser")} subtitle={t("fertiliserBody")} />
@@ -105,7 +107,7 @@ export function FertiliserCalculator() {
           <div className="sm:col-span-2 lg:col-span-5"><FieldError><span id="fz-area-err">{bad ? t("areaBad") : null}</span></FieldError><Button type="submit" disabled={calc.isPending || !commodityId}>{t("calculate")}</Button></div>
         </form>
       </Card>
-      {err ? (err.status === 402 ? <UpgradePrompt detail={err.detail} /> : err.status === 404 ? <EmptyState icon={Calculator} title={t("noRule")} /> : <Card role="alert" className="text-sm">{problem(err as never)}</Card>) : null}
+      {err ? (err.status === 402 ? <UpgradePrompt detail={err.detail} /> : err.status === 404 ? <EmptyState icon={Calculator} title={t("noRuleTitle", { crop: askedCrop })} description={t("noRuleBody", { crop: askedCrop })} /> : <Card role="alert" className="text-sm">{problem(err as never)}</Card>) : null}
       {p ? (
         <Card className="space-y-4 print:shadow-none" aria-live="polite">
           <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -119,7 +121,7 @@ export function FertiliserCalculator() {
               <tbody>
                 {p.applications.map((a, i) => (
                   <tr key={i} className="border-t border-border align-top">
-                    <th scope="row" className="px-3 py-2 text-start font-medium">{a.stage}</th>
+                    <th scope="row" className="px-3 py-2 text-start font-medium">{t.has(`stage_${a.stage}`) ? t(`stage_${a.stage}` as "stage_basal") : a.stage}</th>
                     <td className="px-3 py-2">{a.product}</td>
                     <td className="px-3 py-2 tabular">{number(Number(a.kg), locale, { digits: 1 })} kg{a.bags != null && a.bagKg ? <span className="block text-xs text-muted-fg">{t("bags", { n: number(a.bags, locale, { digits: 1 }), kg: a.bagKg })}</span> : null}</td>
                     <td className="px-3 py-2">{a.timing}</td>
@@ -233,7 +235,12 @@ export function PestsList() {
           <select value={f.commodity ?? ""} onChange={(e) => void setF({ commodity: e.target.value || null })} className="h-9 rounded-xl border border-border bg-background px-2 text-sm text-foreground"><option value="">{t("tk_all")}</option>{(commodities.data?.data ?? []).map((c) => <option key={c.id} value={c.id}>{pick(c.name, locale)}</option>)}</select>
         </label>
       </div>
-      {pests.isPending ? <Skeleton className="h-72" /> : !pests.data?.length ? <EmptyState icon={Bug} title={t("noPests")} /> : (
+      {pests.isPending ? <Skeleton className="h-72" /> : !pests.data?.length ? (
+        // No search or filter: the library itself is empty (entries are added and checked by agronomists).
+        !f.q && f.kind === "all" && !f.commodity
+          ? <EmptyState icon={Bug} title={t("pestsEmptyTitle")} description={t("pestsEmptyBody")} />
+          : <EmptyState icon={Bug} title={t("noPests")} action={<Button variant="outline" size="sm" onClick={() => { setQ(""); void setF({ q: null, kind: null, commodity: null }); }}>{t("clearFilters")}</Button>} />
+      ) : (
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {pests.data.map((p) => {
             const img = (p.photos?.[0]?.urls as { thumb?: string; medium?: string } | undefined)?.medium;

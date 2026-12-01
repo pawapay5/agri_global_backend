@@ -208,3 +208,24 @@ export const useImportBatch = (id: string | null) =>
     queryFn: () => unwrap(api.GET("/v1/admin/prices/imports/{id}", { params: { path: { id: id! } } })),
     refetchInterval: (q) => (q.state.data && (q.state.data.status === "done" || q.state.data.status === "failed") ? false : 1500),
   });
+
+/** Photos of a pest or disease entry (admin form): list, add (with caption and credit), remove. */
+export function usePestPhotos(id: string | null) {
+  const qc = useQueryClient();
+  const key = ["admin", "pest-photos", id] as const;
+  const done = (data: S["PestPhotos"]) => { qc.setQueryData(key, data); void qc.invalidateQueries({ queryKey: ["admin", "table", "pest_diseases"] }); };
+  return {
+    list: useQuery({ queryKey: key, queryFn: () => unwrap(api.GET("/v1/admin/knowledge/pest_diseases/{id}/photos", { params: { path: { id: id! } } })), enabled: Boolean(id) }),
+    add: useMutation({
+      mutationFn: (v: { file: File; caption?: string; credit?: string }) => {
+        const fd = new FormData();
+        fd.append("file", v.file);
+        if (v.caption?.trim()) fd.append("caption", v.caption.trim());
+        if (v.credit?.trim()) fd.append("credit", v.credit.trim());
+        return unwrap(api.POST("/v1/admin/knowledge/pest_diseases/{id}/photos", { params: { path: { id: id! } }, body: fd as never, bodySerializer: (b: unknown) => b as FormData }));
+      },
+      onSuccess: done,
+    }),
+    remove: useMutation({ mutationFn: (index: number) => unwrap(api.DELETE("/v1/admin/knowledge/pest_diseases/{id}/photos/{index}", { params: { path: { id: id!, index } } })), onSuccess: done }),
+  };
+}
