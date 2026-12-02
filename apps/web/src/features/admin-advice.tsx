@@ -20,7 +20,7 @@ type Condition = { all?: (Cmp | Condition)[]; any?: (Cmp | Condition)[] } | Cmp;
 export interface CondRow { metric: string; op: string; value: string }
 export interface AdviceDraft {
   country: string; commodityId: string; code: string; severity: string; active: boolean; months: number[];
-  mode: "all" | "any"; rows: CondRow[]; complex: boolean; messageEn: string; messageFr: string; i18nKey: string | null; base: { message?: L };
+  mode: "all" | "any"; rows: CondRow[]; complex: boolean; messageEn: string; messageFr: string; others: L; i18nKey: string | null; base: { message?: L };
 }
 export type AdviceErrors = Partial<Record<"code" | "rows" | "messageEn", string>>;
 
@@ -44,6 +44,13 @@ export function conditionFromRows(mode: "all" | "any", rows: CondRow[]): Conditi
   return cmps.length === 1 ? cmps[0]! : { [mode]: cmps };
 }
 
+/** The other languages a rule can be translated into: the country's languages (or every country's, for an all-country rule), plus any already written. */
+export function translationLangs(countries: { iso2: string; locales?: string[] }[], country: string, others: L): string[] {
+  const from = countries.filter((c) => !country || c.iso2 === country).flatMap((c) => c.locales ?? []);
+  const langs = [...from, ...Object.keys(others)].map((l) => l.split("-")[0]!.toLowerCase()).filter((l) => l !== "en" && l !== "fr");
+  return [...new Set(langs)].sort();
+}
+
 export function adviceDraft(row: Row | null, country: string): AdviceDraft {
   const message = field<L>(row, "message") ?? {};
   const parsed = conditionRows(field<Condition>(row, "condition"));
@@ -52,7 +59,8 @@ export function adviceDraft(row: Row | null, country: string): AdviceDraft {
     code: field<string>(row, "code") ?? "", severity: field<string>(row, "severity") ?? "warning", active: row ? Boolean(field<boolean>(row, "active")) : true,
     months: field<number[]>(row, "months") ?? [], mode: parsed?.mode ?? "all",
     rows: parsed?.rows.length ? parsed.rows : [{ metric: "precip_max_3d", op: ">=", value: "" }], complex: Boolean(row) && !parsed,
-    messageEn: message.en ?? "", messageFr: message.fr ?? "", i18nKey: field<string | null>(row, "i18nKey") ?? null, base: row ? { message } : {},
+    messageEn: message.en ?? "", messageFr: message.fr ?? "",
+    others: Object.fromEntries(Object.entries(message).filter(([k]) => k !== "en" && k !== "fr")), i18nKey: field<string | null>(row, "i18nKey") ?? null, base: row ? { message } : {},
   };
 }
 
@@ -69,12 +77,16 @@ export function adviceBody(d: AdviceDraft): Row {
   const message: L = { ...(d.base.message ?? {}) };
   if (d.messageEn.trim()) message.en = d.messageEn.trim(); else delete message.en;
   if (d.messageFr.trim()) message.fr = d.messageFr.trim(); else delete message.fr;
+  for (const [k, v] of Object.entries(d.others)) if (v.trim()) message[k] = v.trim(); else delete message[k];
   return {
     country_iso2: d.country || null, commodity_id: d.commodityId || null, code: d.code, severity: d.severity, active: d.active,
     months: [...d.months].sort((a, b) => a - b), message,
     ...(d.complex ? {} : { condition: conditionFromRows(d.mode, d.rows) }),
   };
 }
+
+/** Languages browsers often can't name (Intl.DisplayNames returns nothing for them). */
+const LANG_NAMES: L = { dag: "Dagbani" };
 
 const select = "h-10 w-full rounded-xl border border-border bg-background px-3 text-sm";
 const area = "w-full rounded-xl border border-border bg-background p-3 text-sm";
@@ -96,6 +108,13 @@ export function AdviceRuleForm({ row, onClose, onJson }: { row: Row | null; onCl
   const set = <K extends keyof AdviceDraft>(k: K, v: AdviceDraft[K]) => setD((x) => ({ ...x, [k]: v }));
   const setRow = (i: number, patch: Partial<CondRow>) => setD((x) => ({ ...x, rows: x.rows.map((r, j) => (j === i ? { ...r, ...patch } : r)) }));
   const err = (k: string | undefined) => (k ? <FieldError>{t(k)}</FieldError> : null);
+  const langs = translationLangs(countries.data ?? [], d.country, d.others);
+  const langName = (l: string) => {
+    let n: string | undefined;
+    try { n = new Intl.DisplayNames([locale], { type: "language", fallback: "none" }).of(l); } catch { n = undefined; }
+    n = n && n.toLowerCase() !== l ? n : LANG_NAMES[l];
+    return n ? `${n} (${l})` : l;
+  };
   const monthName = (m: number) => new Intl.DateTimeFormat(locale, { month: "short", timeZone: "UTC" }).format(new Date(Date.UTC(2026, m - 1, 1)));
 
   const save = () => {
@@ -200,6 +219,18 @@ export function AdviceRuleForm({ row, onClose, onJson }: { row: Row | null; onCl
                 <div className="space-y-1"><Label htmlFor="ar-msg-fr">{t("pdFrench")} {t("pdOptional")}</Label>
                   <textarea id="ar-msg-fr" rows={3} className={area} value={d.messageFr} onChange={(e) => set("messageFr", e.target.value)} /></div>
               </div>
+              {langs.length ? (
+                <div className="space-y-2 pt-2">
+                  <h3 className="text-sm font-semibold">{t("arTranslations")}</h3>
+                  <p className="text-xs text-muted-fg">{t("arTranslationsHint")}</p>
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    {langs.map((l) => (
+                      <div key={l} className="space-y-1"><Label htmlFor={`ar-msg-${l}`}>{langName(l)} {t("pdOptional")}</Label>
+                        <textarea id={`ar-msg-${l}`} lang={l} rows={3} className={area} value={d.others[l] ?? ""} onChange={(e) => set("others", { ...d.others, [l]: e.target.value })} /></div>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
             </fieldset>
           </div>
 

@@ -44,12 +44,12 @@ async function seedReference(db: Client) {
       `INSERT INTO plans (code, name, entitlements, sort_order) VALUES ($1,$2,$3,$4)
        ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name, sort_order = EXCLUDED.sort_order`,
       [p.code, p.name, p.entitlements ?? {}, p.sort_order]);
-  // Export requirements have no natural unique key: replace the set wholesale.
-  await db.query(`DELETE FROM export_requirements`);
+  // Export requirements have no natural unique key: replace the pack's own rows wholesale, keeping ones admins added.
+  await db.query(`DELETE FROM export_requirements WHERE from_pack`);
   for (const [i, r] of ref.export_requirements.entries())
     await db.query(
-      `INSERT INTO export_requirements (destination, commodity_id, category_id, code, title, description, mandatory, authority, url, sort_order)
-       VALUES ($1, (SELECT id FROM commodities WHERE code = $2), (SELECT id FROM commodity_categories WHERE code = $3), $4, $5, $6, $7, $8, $9, $10)`,
+      `INSERT INTO export_requirements (destination, commodity_id, category_id, code, title, description, mandatory, authority, url, sort_order, from_pack)
+       VALUES ($1, (SELECT id FROM commodities WHERE code = $2), (SELECT id FROM commodity_categories WHERE code = $3), $4, $5, $6, $7, $8, $9, $10, true)`,
       [r.destination, r.commodity ?? null, r.category ?? null, r.code, r.title, r.description ?? {}, r.mandatory, r.authority ?? null, r.url ?? null, i]);
   console.log(`  reference: ${ref.currencies.length} currencies, ${ref.units.length} units, ${ref.commodities.length} commodities`);
 }

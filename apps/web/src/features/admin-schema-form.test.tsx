@@ -24,15 +24,16 @@ vi.mock("@/lib/api/queries", () => ({ useRegions: () => ({ data: [{ id: "bono-id
 const { bodyFor, draftFor, SchemaForm, SCHEMAS, validate } = await import("./admin-schema-form");
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
-const TABLES = ["help_articles", "commodity_categories", "commodities", "varieties", "units", "commodity_unit_conversions", "markets", "regions", "data_sources", "crop_calendars", "holidays", "fertiliser_products"] as const;
+const TABLES = ["help_articles", "commodity_categories", "commodities", "varieties", "units", "commodity_unit_conversions", "markets", "regions", "data_sources", "crop_calendars", "holidays", "fertiliser_products",
+  "commission_rules", "notification_templates", "success_stories", "app_config", "export_requirements", "plans"] as const;
 
 describe("forms for the reference and content tables", () => {
-  it("cover all twelve tables, with every label and description written in English and French", () => {
+  it("cover every table, with every label and description written in English and French", () => {
     for (const t of TABLES) {
       expect(SCHEMAS[t], t).toBeTruthy();
       for (const m of [en.adm, fr.adm] as Record<string, string>[]) {
         for (const k of [`sfNew_${t}`, `sfEdit_${t}`, `sfIntro_${t}`]) expect(m[k], k).toBeTruthy();
-        for (const s of SCHEMAS[t]!) if (!["country", "geo", "published"].includes(s.kind)) expect(m[`sf_${s.key}`], `sf_${s.key}`).toBeTruthy();
+        for (const s of SCHEMAS[t]!) if (!["country", "geo", "published"].includes(s.kind)) expect(m[`sf_${t}_${s.key}`] ?? m[`sf_${s.key}`], `sf_${s.key}`).toBeTruthy();
       }
     }
   });
@@ -87,5 +88,69 @@ describe("forms for the reference and content tables", () => {
     await userEvent.paste("50");
     await userEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(h.create.mock.calls[0]![0]).toEqual({ commodity_id: "maize-id", unit_code: "bag_50kg", country_iso2: "GH", kg_factor: 50 });
+  });
+});
+
+describe("forms for marketplace, messaging, settings and plans", () => {
+  it("a commission rule keeps its rate in range and its cap above the minimum fee", () => {
+    const specs = SCHEMAS.commission_rules!;
+    const d = draftFor(specs, null, "GH");
+    expect(d.min_fee).toBe("0");
+    expect(validate(specs, { ...d, rate_pct: "60", min_fee: "5", max_fee: "2" })).toEqual({ rate_pct: "sfNumberBad", max_fee: "sfBelowMinimum" });
+    expect(bodyFor(specs, { ...d, rate_pct: "5", max_fee: "" }, null)).toEqual({ country_iso2: "GH", category_id: null, listing_type: null, rate_pct: 5, min_fee: 0, max_fee: null, active: true });
+  });
+
+  it("a message template needs a dotted key, a language code and a message", () => {
+    const specs = SCHEMAS.notification_templates!;
+    const d = { ...draftFor(specs, null, "GH"), key: "Price Alert", channel: "sms", locale: "english", body: "" };
+    expect(validate(specs, d)).toEqual({ key: "sfKeyBad", locale: "sfLocaleBad", body: "sfRequired" });
+    expect(validate(specs, { ...d, key: "price_alert.triggered", locale: "en-GH", body: "{{commodity}} is now {{price}}" })).toEqual({});
+  });
+
+  it("a setting accepts any JSON value but not an empty one", () => {
+    const specs = SCHEMAS.app_config!;
+    const d = { ...draftFor(specs, null, "GH"), key: "min_app_version.android" };
+    expect(draftFor(specs, null, "GH").value).toBe("");
+    expect(validate(specs, d)).toEqual({ value: "sfRequired" });
+    expect(bodyFor(specs, { ...d, value: "5" }, null).value).toBe(5);
+    expect(bodyFor(specs, { ...d, value: "\"on\"" }, null).value).toBe("on");
+    const row = { id: "a1", country_iso2: null, key: "flag.marketplace", value: false };
+    expect(bodyFor(specs, draftFor(specs, row, "GH"), row).value).toBe(false);
+  });
+
+  it("an export requirement checks its destination code", () => {
+    const specs = SCHEMAS.export_requirements!;
+    const d = { ...draftFor(specs, null, "GH"), destination: "Europe", code: "phyto", title: { en: "Phytosanitary certificate", fr: "" } };
+    expect(validate(specs, d)).toEqual({ destination: "sfDestinationBad" });
+    expect(bodyFor(specs, { ...d, destination: "EU" }, null)).toMatchObject({ destination: "EU", commodity_id: null, mandatory: true, sort_order: 0 });
+  });
+
+  it("plan prices round-trip as amounts per currency and are checked", () => {
+    const specs = SCHEMAS.plans!;
+    const row = { code: "premium", name: { en: "Premium" }, prices: { GHS: { monthly: "25.00", yearly: "250.00" } }, entitlements: { alerts_max: 50 }, provider_ids: {}, sort_order: 1, active: true };
+    const d = draftFor(specs, row, "GH");
+    expect(d.prices).toEqual([{ currency: "GHS", monthly: "25.00", yearly: "250.00" }]);
+    const withUsd = { ...d, prices: [...(d.prices as never[]), { currency: "USD", monthly: "3", yearly: "" }] };
+    expect(bodyFor(specs, withUsd, row).prices).toEqual({ GHS: { monthly: "25.00", yearly: "250.00" }, USD: { monthly: "3.00" } });
+    expect(validate(specs, { ...d, prices: [{ currency: "GHS", monthly: "", yearly: "" }] }).prices).toBe("sfPricesBad");
+    expect(validate(specs, { ...d, prices: [{ currency: "GHS", monthly: "1", yearly: "" }, { currency: "GHS", monthly: "2", yearly: "" }] }).prices).toBe("sfPricesBad");
+  });
+
+  it("a plan is edited by its code, with prices added in the form", async () => {
+    const row = { code: "premium", name: { en: "Premium" }, prices: {}, entitlements: {}, provider_ids: {}, sort_order: 1, active: true };
+    renderWithIntl(<FeedbackProvider><SchemaForm table="plans" row={row} onClose={vi.fn()} onJson={vi.fn()} /></FeedbackProvider>);
+    expect((screen.getByLabelText("Code") as HTMLSelectElement).disabled).toBe(true);
+    await userEvent.click(screen.getByRole("button", { name: "Add a currency" }));
+    await userEvent.click(screen.getByLabelText("Currency"));
+    await userEvent.paste("ghs");
+    await userEvent.click(screen.getByLabelText("Monthly"));
+    await userEvent.paste("25");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(h.update.mock.calls[0]![0]).toMatchObject({ id: "premium", body: { prices: { GHS: { monthly: "25.00" } } } });
+  });
+
+  it("a template's message is a large box with its own label", () => {
+    renderWithIntl(<FeedbackProvider><SchemaForm table="notification_templates" row={null} onClose={vi.fn()} onJson={vi.fn()} /></FeedbackProvider>);
+    expect(screen.getByLabelText("Message").tagName).toBe("TEXTAREA");
   });
 });

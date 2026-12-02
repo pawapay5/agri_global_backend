@@ -147,7 +147,7 @@ export function CatalogueEditor() {
 }
 
 /** Never sent back when saving: server-managed, or (location) edited as lat/lng instead. */
-const READ_ONLY = new Set(["id", "created_at", "updated_at", "search", "reviewed_at", "reviewed_by", "version", "location"]);
+const READ_ONLY = new Set(["id", "created_at", "updated_at", "search", "reviewed_at", "reviewed_by", "version", "location", "from_pack"]);
 
 function RowEditor({ table, row, template, onClose }: { table: AdminTable; row: Row | null; template?: Row; onClose: () => void }) {
   const t = useTranslations("adm");
