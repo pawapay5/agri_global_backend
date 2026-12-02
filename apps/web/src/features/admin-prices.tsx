@@ -11,6 +11,8 @@ import { useFeedback, useProblemMessage } from "@/components/feedback/feedback";
 import { Badge, Button, Card, CardTitle, FieldError, Input, Label, Skeleton } from "@/components/ui/primitives";
 import { Link } from "@/i18n/navigation";
 import type { S } from "@/lib/api/browser";
+import { useMe } from "@/lib/api/queries";
+import { KnowledgeOverview } from "./admin-knowledge-overview";
 import { field, useAdminStats, useAuditLog, useCountries, useImportBatch, useImportPrices, useModels, useReviewAll, useReviewPrice, useReviewQueue, type Row } from "@/lib/api/admin";
 import { money, number, relativeTime, shortDate, unitLabel } from "@/lib/format";
 import { cn, pick } from "@/lib/utils";
@@ -39,17 +41,45 @@ export function roleParts(byRole: { role: string; count: number }[]) {
     ...(other ? [{ key: "other", role: "other", count: other, color: "var(--viz-other)" }] : [])];
 }
 
+/** /admin: what each staff role works on. Admins and org admins get the platform totals; agronomists their sign-off desk. */
 export function AdminOverview() {
+  const me = useMe();
+  if (me.isPending) return <Skeleton className="h-96" />;
+  const role = me.data?.role;
+  if (role === "agronomist") return <KnowledgeOverview />;
+  if (role === "enumerator") return <EnumeratorOverview />;
+  return <StatsOverview admin={role === "admin"} />;
+}
+
+/** Enumerators collect and check prices: their two screens, one tap away. */
+function EnumeratorOverview() {
+  const t = useTranslations("adm");
+  const links = [
+    { href: "/admin/prices/review", icon: ClipboardCheck, title: t("review"), body: t("enReviewBody") },
+    { href: "/admin/prices/import", icon: FileUp, title: t("import"), body: t("enImportBody") },
+  ];
+  return (
+    <div className="space-y-6">
+      <div><h1 className="text-2xl font-bold">{t("overview")}</h1><p className="mt-1 text-sm text-muted-fg">{t("enIntro")}</p></div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        {links.map((l) => (
+          <Link key={l.href} href={l.href} className="block rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <Card className="h-full space-y-2 transition-colors hover:bg-muted"><l.icon aria-hidden className="size-5 text-brand" /><CardTitle>{l.title}</CardTitle><p className="text-sm text-muted-fg">{l.body}</p></Card>
+          </Link>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function StatsOverview({ admin }: { admin: boolean }) {
   const t = useTranslations("adm");
   const tm = useTranslations("mp");
   const locale = useLocale();
   const [q, setQ] = useQueryStates({ days: parseAsStringLiteral(DAYS).withDefault("30") });
   const days = Number(q.days) as 7 | 30 | 90;
   const stats = useAdminStats(days);
-  const models = useModels();
-  const audit = useAuditLog({}, 8);
   const s = stats.data;
-  const m = models.data as { versions?: Row[]; pipelines?: Row[] } | undefined;
   const fmt = (v: number) => number(v, locale, { compact: v >= 10_000 });
   const day = (d: string) => shortDate(d, locale);
   const fetching = stats.isFetching && !stats.isPending;
@@ -58,10 +88,15 @@ export function AdminOverview() {
     { label: t("review"), value: s?.queues.pricesPending, href: "/admin/prices/review" },
     { label: `${t("review")} · ${t("st_flagged")}`, value: s?.queues.pricesFlagged, href: "/admin/prices/review?status=flagged" },
     { label: t("sellerApprovals"), value: s?.queues.sellerApplications, href: "/admin/kyc" },
+    { label: t("buyerApprovals"), value: s?.queues.buyerApplications, href: "/admin/buyers" },
+    { label: t("qSignOff"), value: s?.queues.knowledgeSignOff, href: "/admin/catalogue?table=crop_guides" },
     { label: t("moderation"), value: s?.queues.moderationOpen, href: "/admin/moderation" },
     { label: t("disputes"), value: s?.queues.disputesOpen, href: "/admin/disputes" },
     { label: t("payouts"), value: s?.queues.payoutsPending, href: "/admin/payouts" },
+    { label: t("qPayoutsFailed"), value: s?.queues.payoutsFailed, href: "/admin/payouts?status=failed" },
   ].filter((x) => x.value !== null);
+  // Only queues with work get a tile; the clear ones are listed in one line, so an empty inbox reads as "all caught up".
+  const busy = tiles.filter((x) => x.value), clear = s ? tiles.filter((x) => x.value === 0) : [];
   const statusSeries = STATUS_SERIES.map((x) => ({ key: x.key, name: t(`ps_${x.key}`), color: x.color, icon: <x.icon aria-hidden className="size-3" /> }));
   const roles = s ? roleParts(s.users.byRole) : [];
   const orderRows = s ? [...s.orders.byStatus].sort((a, b) => b.count - a.count) : [];
@@ -80,14 +115,26 @@ export function AdminOverview() {
         <RangeTabs size="sm" label={t("period")} value={q.days} onChange={(v) => void setQ({ days: v === "30" ? null : v })} options={DAYS.map((d) => ({ value: d, label: t("lastDays", { n: Number(d) }) }))} />
       </div>
 
-      {stats.isError ? <EmptyState title={t("statsFailed")} /> : (
-        <div className={cn("grid grid-cols-2 gap-4 transition-opacity sm:grid-cols-3 xl:grid-cols-6", fetching && "opacity-60")}>
-          {tiles.map((x, i) => (
-            <Link key={x.href} href={x.href} className="viz-fade block rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-ring" style={{ ["--i" as string]: i }}>
-              <StatCard label={x.label} value={x.value == null ? "…" : x.value ? number(x.value, locale) : t("nothingWaiting")} />
-            </Link>
-          ))}
-        </div>
+      {stats.isError ? <EmptyState title={t("statsFailed")} /> : stats.isPending ? <Skeleton className="h-24" /> : (
+        <section aria-labelledby="queues-title" className={cn("space-y-3 transition-opacity", fetching && "opacity-60")}>
+          <h2 id="queues-title" className="text-sm font-semibold text-muted-fg">{t("qTitle")}</h2>
+          {busy.length ? (
+            <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 xl:grid-cols-4">
+              {busy.map((x, i) => (
+                <Link key={x.href} href={x.href} className="viz-fade block rounded-2xl outline-none focus-visible:ring-2 focus-visible:ring-ring" style={{ ["--i" as string]: i }}>
+                  <StatCard label={x.label} value={number(x.value!, locale)} />
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <Card className="flex items-center gap-3"><CheckCircle2 aria-hidden className="size-5 shrink-0 text-up" />
+              <div><p className="font-semibold">{t("qAllClear")}</p><p className="text-sm text-muted-fg">{t("qAllClearBody")}</p></div></Card>
+          )}
+          {clear.length ? (
+            <p className="text-sm text-muted-fg">{busy.length ? t("qAlsoClear") : t("qChecked")}{" "}
+              {clear.map((x, i) => <span key={x.href}>{i ? ", " : ""}<Link href={x.href} className="hover:text-foreground hover:underline">{x.label}</Link></span>)}</p>
+          ) : null}
+        </section>
       )}
 
       {stats.isPending ? <div className="grid gap-6 lg:grid-cols-2"><Skeleton className="h-72" /><Skeleton className="h-72" /></div> : s ? (
@@ -146,35 +193,49 @@ export function AdminOverview() {
         </>
       ) : null}
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card className="space-y-3">
-          <CardTitle>{t("pipelines")}</CardTitle>
-          {models.isPending ? <Skeleton className="h-32" /> : !m?.pipelines?.length ? <p className="text-sm text-muted-fg">{t("noRows")}</p> : (
-            <ul className="divide-y divide-border text-sm">
-              {m.pipelines.map((p, i) => {
-                const st = String(field(p, "status") ?? ""), at = field<string>(p, "finishedAt") ?? field<string>(p, "startedAt");
-                return <li key={i} className="flex flex-wrap items-center gap-2 py-2"><span className="flex-1 font-medium">{String(field(p, "flow"))} <span className="text-muted-fg">· {String(field(p, "countryIso2") ?? "")}</span></span><Badge tone={st === "succeeded" || st === "success" ? "up" : st === "failed" ? "down" : "forecast"}>{st}</Badge>{at ? <span className="text-xs text-muted-fg">{relativeTime(at, locale)}</span> : null}</li>;
-              })}
-            </ul>
-          )}
-        </Card>
-        <Card className="space-y-3">
-          <CardTitle>{t("recentActivity")}</CardTitle>
-          {audit.isPending ? <Skeleton className="h-32" /> : !audit.data?.pages[0]?.data.length ? <p className="text-sm text-muted-fg">{t("noRows")}</p> : (
-            <ul className="divide-y divide-border text-sm">
-              {(audit.data.pages[0].data as Row[]).map((e, i) => <li key={String(field(e, "id") ?? i)} className="flex items-center gap-2 py-2"><code className="flex-1 truncate font-mono text-xs">{String(field(e, "action"))}</code><span className="text-xs text-muted-fg">{field<string>(e, "at") ? relativeTime(field<string>(e, "at")!, locale) : ""}</span></li>)}
-            </ul>
-          )}
-          <Link href="/admin/audit" className="text-sm font-semibold text-brand hover:underline">{t("audit")} →</Link>
-        </Card>
-      </div>
-      {m?.versions?.length ? (
-        <Card className="space-y-2"><CardTitle>{t("latestModels")}</CardTitle>
-          <ul className="flex flex-wrap gap-2 text-sm">{m.versions.slice(0, 4).map((v, i) => <li key={i}><Badge tone={field(v, "status") === "production" ? "up" : "neutral"}>{String(field(v, "name"))} v{String(field(v, "version"))}</Badge></li>)}</ul>
-          <Link href="/admin/models" className="text-sm font-semibold text-brand hover:underline">{t("models")} →</Link>
-        </Card>
-      ) : null}
+      {admin ? <PlatformActivity /> : null}
     </div>
+  );
+}
+
+/** Pipelines, the audit trail and model versions: admin-only data, so only admins load it. */
+function PlatformActivity() {
+  const t = useTranslations("adm");
+  const locale = useLocale();
+  const models = useModels();
+  const audit = useAuditLog({}, 8);
+  const m = models.data as { versions?: Row[]; pipelines?: Row[] } | undefined;
+  return (
+    <>
+    <div className="grid gap-6 lg:grid-cols-2">
+      <Card className="space-y-3">
+        <CardTitle>{t("pipelines")}</CardTitle>
+        {models.isPending ? <Skeleton className="h-32" /> : !m?.pipelines?.length ? <p className="text-sm text-muted-fg">{t("noRows")}</p> : (
+          <ul className="divide-y divide-border text-sm">
+            {m.pipelines.map((p, i) => {
+              const st = String(field(p, "status") ?? ""), at = field<string>(p, "finishedAt") ?? field<string>(p, "startedAt");
+              return <li key={i} className="flex flex-wrap items-center gap-2 py-2"><span className="flex-1 font-medium">{String(field(p, "flow"))} <span className="text-muted-fg">· {String(field(p, "countryIso2") ?? "")}</span></span><Badge tone={st === "succeeded" || st === "success" ? "up" : st === "failed" ? "down" : "forecast"}>{st}</Badge>{at ? <span className="text-xs text-muted-fg">{relativeTime(at, locale)}</span> : null}</li>;
+            })}
+          </ul>
+        )}
+      </Card>
+      <Card className="space-y-3">
+        <CardTitle>{t("recentActivity")}</CardTitle>
+        {audit.isPending ? <Skeleton className="h-32" /> : !audit.data?.pages[0]?.data.length ? <p className="text-sm text-muted-fg">{t("noRows")}</p> : (
+          <ul className="divide-y divide-border text-sm">
+            {(audit.data.pages[0].data as Row[]).map((e, i) => <li key={String(field(e, "id") ?? i)} className="flex items-center gap-2 py-2"><code className="flex-1 truncate font-mono text-xs">{String(field(e, "action"))}</code><span className="text-xs text-muted-fg">{field<string>(e, "at") ? relativeTime(field<string>(e, "at")!, locale) : ""}</span></li>)}
+          </ul>
+        )}
+        <Link href="/admin/audit" className="text-sm font-semibold text-brand hover:underline">{t("audit")} →</Link>
+      </Card>
+    </div>
+    {m?.versions?.length ? (
+      <Card className="space-y-2"><CardTitle>{t("latestModels")}</CardTitle>
+        <ul className="flex flex-wrap gap-2 text-sm">{m.versions.slice(0, 4).map((v, i) => <li key={i}><Badge tone={field(v, "status") === "production" ? "up" : "neutral"}>{String(field(v, "name"))} v{String(field(v, "version"))}</Badge></li>)}</ul>
+        <Link href="/admin/models" className="text-sm font-semibold text-brand hover:underline">{t("models")} →</Link>
+      </Card>
+    ) : null}
+    </>
   );
 }
 

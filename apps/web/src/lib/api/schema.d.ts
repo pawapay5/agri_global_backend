@@ -3358,6 +3358,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/knowledge/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Knowledge sign-off desk (agronomist overview) — counts per reviewable table and the latest entries awaiting sign-off.
+         * @description Agronomists and org admins see their own country; admins see every country.
+         */
+        get: operations["admin_knowledge_summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/knowledge/{table}/{id}/revisions": {
         parameters: {
             query?: never;
@@ -5116,6 +5136,7 @@ export interface components {
             country: null | string;
             /** Format: date-time */
             generatedAt: string;
+            /** @description Work waiting now (counted fresh on every request). Admin-only queues are null for org admins. */
             queues: {
                 /** @example 14 */
                 pricesPending: number;
@@ -5129,6 +5150,15 @@ export interface components {
                 disputesOpen: null | number;
                 /** @example 4 */
                 payoutsPending: null | number;
+                /** @example 0 */
+                payoutsFailed: null | number;
+                /** @example 2 */
+                buyerApplications: null | number;
+                /**
+                 * @description Crop guides, pest entries and fertiliser plans not yet signed off (all countries).
+                 * @example 6
+                 */
+                knowledgeSignOff: null | number;
             };
             users: {
                 /** @example 1840 */
@@ -12159,6 +12189,47 @@ export interface operations {
                 };
             };
             404: components["responses"]["Problem"];
+        };
+    };
+    admin_knowledge_summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Summary */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        country: string | null;
+                        tables: {
+                            /** @enum {string} */
+                            table: "crop_guides" | "pest_diseases" | "fertiliser_rules";
+                            published: number;
+                            drafts: number;
+                            awaitingSignOff: number;
+                        }[];
+                        awaiting: {
+                            /** @enum {string} */
+                            table: "crop_guides" | "pest_diseases" | "fertiliser_rules";
+                            /** Format: uuid */
+                            id: string;
+                            label: components["schemas"]["LocalizedText"];
+                            /** @enum {string} */
+                            status: "draft" | "published";
+                            /** Format: date-time */
+                            updatedAt: string;
+                            version: number;
+                        }[];
+                    };
+                };
+            };
         };
     };
     admin_knowledge_revisions: {

@@ -126,6 +126,7 @@ export function useUpdateUser() {
 
 // ── Broadcasts, models, audit ──
 export const useBroadcast = () => useMutation({ mutationFn: (body: S["Broadcast"]) => unwrap(api.POST("/v1/admin/broadcasts", { body })) });
+export const useKnowledgeSummary = () => useQuery({ queryKey: ["admin", "knowledge-summary"] as const, queryFn: () => unwrap(api.GET("/v1/admin/knowledge/summary")), staleTime: 30_000 });
 export const useModels = () => useQuery({ queryKey: ["admin", "models"] as const, queryFn: () => unwrap(api.GET("/v1/admin/models")), staleTime: 60_000 });
 
 export type AuditFilters = { actorId?: string; action?: string; entity?: string; from?: string };
@@ -177,7 +178,7 @@ export function useKycDecision() {
 // ── Overview totals ──
 export const useAdminStats = (days: 7 | 30 | 90) =>
   useQuery({ queryKey: ["admin", "stats", days] as const, queryFn: () => unwrap(api.GET("/v1/admin/stats", { params: { query: { days } } })),
-    staleTime: 60_000, placeholderData: keepPreviousData });
+    staleTime: 0, placeholderData: keepPreviousData }); // queue counts are live: refetch whenever the overview opens
 
 export function useCreateUser() {
   const qc = useQueryClient();

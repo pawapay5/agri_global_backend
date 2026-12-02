@@ -2371,6 +2371,44 @@ paths:
       responses:
         "200": { description: The entry's photos, content: { application/json: { schema: { $ref: "#/components/schemas/PestPhotos" } } } }
         "404": { $ref: "#/components/responses/Problem" }
+  /v1/admin/knowledge/summary:
+    get:
+      tags: [admin]
+      operationId: admin_knowledge_summary
+      summary: Knowledge sign-off desk (agronomist overview) — counts per reviewable table and the latest entries awaiting sign-off.
+      description: Agronomists and org admins see their own country; admins see every country.
+      responses:
+        "200":
+          description: Summary
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [country, tables, awaiting]
+                properties:
+                  country: { type: [string, "null"] }
+                  tables:
+                    type: array
+                    items:
+                      type: object
+                      required: [table, published, drafts, awaitingSignOff]
+                      properties:
+                        table: { type: string, enum: [crop_guides, pest_diseases, fertiliser_rules] }
+                        published: { type: integer }
+                        drafts: { type: integer }
+                        awaitingSignOff: { type: integer }
+                  awaiting:
+                    type: array
+                    items:
+                      type: object
+                      required: [table, id, label, status, updatedAt, version]
+                      properties:
+                        table: { type: string, enum: [crop_guides, pest_diseases, fertiliser_rules] }
+                        id: { type: string, format: uuid }
+                        label: { $ref: "#/components/schemas/LocalizedText" }
+                        status: { type: string, enum: [draft, published] }
+                        updatedAt: { type: string, format: date-time }
+                        version: { type: integer }
   /v1/admin/knowledge/{table}/{id}/revisions:
     get:
       tags: [admin]
@@ -3955,7 +3993,8 @@ components:
         generatedAt: { type: string, format: date-time }
         queues:
           type: object
-          required: [pricesPending, pricesFlagged, sellerApplications, moderationOpen, disputesOpen, payoutsPending]
+          description: Work waiting now (counted fresh on every request). Admin-only queues are null for org admins.
+          required: [pricesPending, pricesFlagged, sellerApplications, buyerApplications, moderationOpen, disputesOpen, payoutsPending, payoutsFailed, knowledgeSignOff]
           properties:
             pricesPending: { type: integer, examples: [14] }
             pricesFlagged: { type: integer, examples: [3] }
@@ -3963,6 +4002,9 @@ components:
             moderationOpen: { type: ["null", integer], examples: [2] }
             disputesOpen: { type: ["null", integer], examples: [1] }
             payoutsPending: { type: ["null", integer], examples: [4] }
+            payoutsFailed: { type: ["null", integer], examples: [0] }
+            buyerApplications: { type: ["null", integer], examples: [2] }
+            knowledgeSignOff: { type: ["null", integer], description: "Crop guides, pest entries and fertiliser plans not yet signed off (all countries).", examples: [6] }
         users:
           type: object
           required: [total, newInPeriod, byRole]

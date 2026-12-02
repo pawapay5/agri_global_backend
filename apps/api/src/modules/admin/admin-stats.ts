@@ -28,7 +28,8 @@ const n = (v: unknown) => Number(v ?? 0);
 
 /**
  * Totals behind the admin overview charts. Counts are exact (not the first page of a queue). An org admin sees their own
- * country, and money/moderation queues (admin-only screens) come back null for them. Cached for a minute.
+ * country, and the admin-only queues (buyers, moderation, disputes, payouts, knowledge sign-off) come back null for them.
+ * The queue counts are always fresh; the charts are cached for a minute.
  */
 @Injectable()
 export class AdminStatsService {
@@ -38,16 +39,22 @@ export class AdminStatsService {
     const country = actor.role === "admin" ? q.country ?? null : actor.country;
     const admin = actor.role === "admin";
     const days = q.days ?? 30;
-    return this.cache.wrap(`admin:stats:${country ?? "all"}:${days}:${admin ? "a" : "o"}`, 60, async () => {
-      const [queues, roles, signups, prices, orderStatus, orderDays, confidence] = await Promise.all([
-        this.sql.one<Record<string, string>>(
-          `SELECT
-             (SELECT count(*) FROM price_observations WHERE status = 'pending' AND ($1::char(2) IS NULL OR country_iso2 = $1)) AS prices_pending,
-             (SELECT count(*) FROM price_observations WHERE status = 'flagged' AND ($1::char(2) IS NULL OR country_iso2 = $1)) AS prices_flagged,
-             (SELECT count(*) FROM seller_profiles WHERE kyc_status = 'pending' AND ($1::char(2) IS NULL OR country_iso2 = $1)) AS seller_applications,
-             (SELECT count(*) FROM moderation_items WHERE status = 'open') AS moderation_open,
-             (SELECT count(*) FROM disputes WHERE status IN ('open','under_review')) AS disputes_open,
-             (SELECT count(*) FROM payouts WHERE status = 'pending_review') AS payouts_pending`, [country]),
+    // Work queues are counted fresh on every request (cheap, indexed counts), so the tiles are right the moment an admin
+    // comes back from clearing a queue. Only the charts below are cached.
+    const queues = await this.sql.one<Record<string, string>>(
+      `SELECT
+         (SELECT count(*) FROM price_observations WHERE status = 'pending' AND ($1::char(2) IS NULL OR country_iso2 = $1)) AS prices_pending,
+         (SELECT count(*) FROM price_observations WHERE status = 'flagged' AND ($1::char(2) IS NULL OR country_iso2 = $1)) AS prices_flagged,
+         (SELECT count(*) FROM seller_profiles WHERE kyc_status = 'pending' AND ($1::char(2) IS NULL OR country_iso2 = $1)) AS seller_applications,
+         (SELECT count(*) FROM buyer_verifications WHERE status = 'pending') AS buyer_applications,
+         (SELECT count(*) FROM moderation_items WHERE status = 'open') AS moderation_open,
+         (SELECT count(*) FROM disputes WHERE status IN ('open','under_review')) AS disputes_open,
+         (SELECT count(*) FROM payouts WHERE status = 'pending_review') AS payouts_pending,
+         (SELECT count(*) FROM payouts WHERE status = 'failed') AS payouts_failed,
+         (SELECT count(*) FROM (SELECT reviewed_at, status FROM crop_guides UNION ALL SELECT reviewed_at, status FROM pest_diseases
+            UNION ALL SELECT reviewed_at, status FROM fertiliser_rules) k WHERE status <> 'archived' AND reviewed_at IS NULL) AS knowledge_sign_off`, [country]);
+    const charts = await this.cache.wrap(`admin:stats:${country ?? "all"}:${days}`, 60, async () => {
+      const [roles, signups, prices, orderStatus, orderDays, confidence] = await Promise.all([
         this.sql.many<{ role: string; c: string }>(
           `SELECT role, count(*) AS c FROM users WHERE deletion_scheduled_at IS NULL AND ($1::char(2) IS NULL OR country_iso2 = $1) GROUP BY role ORDER BY count(*) DESC`, [country]),
         this.sql.many<{ d: string; count: string }>(
@@ -70,11 +77,7 @@ export class AdminStatsService {
       const byRole = roles.map((r) => ({ role: r.role, count: n(r.c) }));
       const signupSeries = fillDays<{ count: number }>(signups.map((r) => ({ d: r.d, count: n(r.count) })), days, ["count"]);
       return {
-        days, country, generatedAt: new Date().toISOString(),
-        queues: {
-          pricesPending: n(queues?.prices_pending), pricesFlagged: n(queues?.prices_flagged), sellerApplications: n(queues?.seller_applications),
-          moderationOpen: admin ? n(queues?.moderation_open) : null, disputesOpen: admin ? n(queues?.disputes_open) : null, payoutsPending: admin ? n(queues?.payouts_pending) : null,
-        },
+        generatedAt: new Date().toISOString(),
         users: { total: byRole.reduce((a, r) => a + r.count, 0), newInPeriod: signupSeries.reduce((a, r) => a + r.count, 0), byRole },
         signups: signupSeries,
         prices: fillDays<{ approved: number; pending: number; flagged: number; rejected: number }>(
@@ -83,6 +86,15 @@ export class AdminStatsService {
         forecastConfidence: confidence.map((r) => ({ horizonMonths: r.horizon_months, confidence: r.confidence, count: n(r.c) })),
       };
     });
+    const only = (v: unknown) => (admin ? n(v) : null); // admin-only screens
+    return {
+      days, country, ...charts,
+      queues: {
+        pricesPending: n(queues?.prices_pending), pricesFlagged: n(queues?.prices_flagged), sellerApplications: n(queues?.seller_applications),
+        buyerApplications: only(queues?.buyer_applications), moderationOpen: only(queues?.moderation_open), disputesOpen: only(queues?.disputes_open),
+        payoutsPending: only(queues?.payouts_pending), payoutsFailed: only(queues?.payouts_failed), knowledgeSignOff: only(queues?.knowledge_sign_off),
+      },
+    };
   }
 }
 
