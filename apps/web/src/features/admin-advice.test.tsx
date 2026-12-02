@@ -9,7 +9,7 @@ import { renderWithIntl } from "@/test/render";
 const h = vi.hoisted(() => ({ create: vi.fn(), update: vi.fn() }));
 vi.mock("@/lib/api/admin", async (orig) => ({
   ...(await orig<object>()),
-  useCountries: () => ({ data: [{ iso2: "GH", name: { en: "Ghana" } }] }),
+  useCountries: () => ({ data: [{ iso2: "GH", name: { en: "Ghana" }, locales: ["en-GH", "tw", "ee", "dag", "ha"] }, { iso2: "CI", name: { en: "Côte d'Ivoire" }, locales: ["fr-CI", "bci"] }] }),
   useTableMutations: () => ({ create: { mutate: h.create, isPending: false }, update: { mutate: h.update, isPending: false } }),
 }));
 vi.mock("@/lib/api/queries", () => ({ useCommodities: () => ({ data: { data: [{ id: "maize-id", name: { en: "Maize" } }] } }) }));
@@ -79,5 +79,37 @@ describe("advice rule form", () => {
   it("the French hint renders too (escaped placeholders)", () => {
     renderWithIntl(<FeedbackProvider><m.AdviceRuleForm row={null} onClose={vi.fn()} onJson={vi.fn()} /></FeedbackProvider>, { locale: "fr" });
     expect(fr.adm.arMessageHint).toContain("'{{mm}}'");
+  });
+});
+
+describe("advice translations", () => {
+  it("offer the rule's country languages, or every country's for an all-country rule", () => {
+    const cs = [{ iso2: "GH", locales: ["en-GH", "tw", "ee", "dag", "ha"] }, { iso2: "CI", locales: ["fr-CI", "bci"] }];
+    expect(m.translationLangs(cs, "GH", {})).toEqual(["dag", "ee", "ha", "tw"]);
+    expect(m.translationLangs(cs, "", {})).toEqual(["bci", "dag", "ee", "ha", "tw"]);
+    expect(m.translationLangs(cs, "GH", { ga: "Ga text" })).toContain("ga"); // already written ones stay editable
+  });
+  it("save alongside English and French, and an emptied one is removed", () => {
+    const row = { id: "r1", country_iso2: "GH", code: "heavy_rain", severity: "warning", active: true, months: [], i18n_key: "advice.heavy_rain",
+      condition: { metric: "precip_max_3d", op: ">=", value: 60 }, message: { tw: "Old Twi", ee: "Ewe" } };
+    const d = m.adviceDraft(row, "GH");
+    expect(d.others).toEqual({ tw: "Old Twi", ee: "Ewe" });
+    expect(m.validateAdvice(d)).toEqual({}); // a built-in rule can have translations without its own English
+    expect(m.adviceBody({ ...d, others: { tw: " New Twi ", ee: "" } }).message).toEqual({ tw: "New Twi" });
+  });
+  it("show a box per Ghana language and send what was typed", async () => {
+    renderWithIntl(<FeedbackProvider><m.AdviceRuleForm row={null} onClose={vi.fn()} onJson={vi.fn()} /></FeedbackProvider>);
+    expect(screen.getByLabelText(/^Dagbani \(dag\)/)).toBeTruthy();
+    expect(screen.queryByLabelText(/\(bci\)/)).toBeNull();
+    await userEvent.click(screen.getByLabelText(/\(tw\)/));
+    await userEvent.paste("Twi advice");
+    await userEvent.click(screen.getByLabelText("Short code"));
+    await userEvent.paste("flood_watch");
+    await userEvent.click(screen.getByLabelText("Value 1"));
+    await userEvent.paste("60");
+    await userEvent.click(screen.getByLabelText("English"));
+    await userEvent.paste("Heavy rain: clear drains.");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(h.create.mock.calls[0]![0].message).toEqual({ en: "Heavy rain: clear drains.", tw: "Twi advice" });
   });
 });

@@ -161,8 +161,10 @@ export function adviceText(rule: { message?: Record<string, string> | null; i18n
   const m = rule.message ?? {};
   if (Object.keys(m).length) {
     const lang = locale.split("-")[0]!.toLowerCase();
-    const text = m[locale] ?? m[lang] ?? m.en ?? Object.values(m)[0] ?? "";
-    return fillTemplate(text, params);
+    // The reader's language, then English; a rule with built-in text uses that before falling back to another language.
+    const text = m[locale] ?? m[lang] ?? m.en;
+    if (text) return fillTemplate(text, params);
+    if (!rule.i18n_key) return fillTemplate(Object.values(m)[0] ?? "", params);
   }
   return builtIn(rule.i18n_key ?? `advice.${rule.code}`, locale, params);
 }

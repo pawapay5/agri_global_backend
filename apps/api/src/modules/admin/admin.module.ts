@@ -37,7 +37,7 @@ const TABLES: Record<string, { pk: string; country?: string; jsonCols?: string[]
   regions: { pk: "id", country: "country_iso2", jsonCols: ["name"], readonly: ["geom", "centroid"] },
   data_sources: { pk: "id", country: "country_iso2", jsonCols: ["config"] },
   agro_advice_rules: { pk: "id", country: "country_iso2", jsonCols: ["condition", "message"] },
-  export_requirements: { pk: "id", jsonCols: ["title", "description"] },
+  export_requirements: { pk: "id", jsonCols: ["title", "description"], readonly: ["from_pack"] },
   notification_templates: { pk: "id" },
   plans: { pk: "code", jsonCols: ["name", "prices", "entitlements", "provider_ids"] },
   commission_rules: { pk: "id", country: "country_iso2" },

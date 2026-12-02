@@ -76,6 +76,11 @@ describe("weather advice text", () => {
   it("rules without their own text keep the built-in message", () => {
     expect(adviceText({ code: "heavy_rain", i18n_key: "advice.heavy_rain", message: {} }, "en", params, builtIn)).toBe("[advice.heavy_rain] 72");
   });
+  it("a translation added to a built-in rule reaches its readers only; everyone else keeps the built-in text", () => {
+    const rule = { code: "heavy_rain", i18n_key: "advice.heavy_rain", message: { tw: "Twi: {{mm}} mm" } };
+    expect(adviceText(rule, "tw", params, builtIn)).toBe("Twi: 72 mm");
+    expect(adviceText(rule, "en-GH", params, builtIn)).toBe("[advice.heavy_rain] 72");
+  });
   it("unknown placeholders are left empty, not shown as {{...}}", () => {
     expect(fillTemplate("Rain {{mm}} mm, wind {{wind}}", { mm: 10 })).toBe("Rain 10 mm, wind ");
   });

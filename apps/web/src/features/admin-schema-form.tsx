@@ -16,21 +16,22 @@ import { pick } from "@/lib/utils";
  */
 type Ref = "commodities" | "units" | "commodity_categories" | "regions";
 export type FieldSpec =
-  | { key: string; kind: "code"; pattern?: "slug" }
-  | { key: string; kind: "text"; required?: boolean; url?: boolean; placeholder?: string }
-  | { key: string; kind: "number"; required?: boolean; min?: number; max?: number; integer?: boolean; positive?: boolean; default?: number }
+  | { key: string; kind: "code"; pattern?: "slug" | "dotted"; options?: readonly string[] }
+  | { key: string; kind: "text"; required?: boolean; url?: boolean; placeholder?: string; rows?: number; pattern?: "locale" | "destination" }
+  | { key: string; kind: "number"; required?: boolean; min?: number; max?: number; integer?: boolean; positive?: boolean; default?: number; atLeast?: string }
   | { key: string; kind: "bool"; default?: boolean }
   | { key: string; kind: "localized"; required?: boolean; rows?: number }
-  | { key: string; kind: "select"; options: readonly string[]; required?: boolean }
-  | { key: string; kind: "ref"; ref: Ref; required?: boolean }
+  | { key: string; kind: "select"; options: readonly string[]; required?: boolean; noneLabel?: string }
+  | { key: string; kind: "ref"; ref: Ref; required?: boolean; noneLabel?: string }
   | { key: "country_iso2"; kind: "country"; allowAll?: boolean }
   | { key: string; kind: "months" }
   | { key: string; kind: "weekdays" }
   | { key: string; kind: "date"; required?: boolean }
   | { key: string; kind: "tags" }
-  | { key: string; kind: "json" }
+  | { key: string; kind: "json"; anyValue?: boolean }
   | { key: "geo"; kind: "geo"; required?: boolean }
-  | { key: string; kind: "published" };
+  | { key: string; kind: "published" }
+  | { key: string; kind: "prices" };
 
 export const SCHEMAS: Partial<Record<AdminTable, FieldSpec[]>> = {
   help_articles: [
@@ -85,16 +86,53 @@ export const SCHEMAS: Partial<Record<AdminTable, FieldSpec[]>> = {
     { key: "k2o_pct", kind: "number", min: 0, max: 100, default: 0 }, { key: "s_pct", kind: "number", min: 0, max: 100, default: 0 },
     { key: "bag_kg", kind: "number", required: true, positive: true, default: 50 }, { key: "organic", kind: "bool" },
   ],
+  commission_rules: [
+    { key: "country_iso2", kind: "country" }, { key: "category_id", kind: "ref", ref: "commodity_categories", noneLabel: "sfAllCategories" },
+    { key: "listing_type", kind: "select", options: ["product", "service"], noneLabel: "sfBothTypes" },
+    { key: "rate_pct", kind: "number", required: true, min: 0, max: 50 }, { key: "min_fee", kind: "number", required: true, min: 0, default: 0 },
+    { key: "max_fee", kind: "number", min: 0, atLeast: "min_fee" }, { key: "active", kind: "bool", default: true },
+  ],
+  notification_templates: [
+    { key: "key", kind: "code", pattern: "dotted" }, { key: "channel", kind: "select", options: ["push", "email", "sms", "whatsapp", "in_app"], required: true },
+    { key: "locale", kind: "text", required: true, pattern: "locale", placeholder: "en" }, { key: "subject", kind: "text" },
+    { key: "body", kind: "text", required: true, rows: 5 }, { key: "provider_template", kind: "text" },
+  ],
+  success_stories: [
+    { key: "country_iso2", kind: "country", allowAll: true }, { key: "title", kind: "localized", required: true },
+    { key: "body", kind: "localized", required: true, rows: 8 }, { key: "person_name", kind: "text" }, { key: "person_role", kind: "text" },
+    { key: "region_id", kind: "ref", ref: "regions" }, { key: "published_at", kind: "published" },
+  ],
+  app_config: [{ key: "country_iso2", kind: "country", allowAll: true }, { key: "key", kind: "code", pattern: "dotted" }, { key: "value", kind: "json", anyValue: true }],
+  export_requirements: [
+    { key: "destination", kind: "text", required: true, pattern: "destination", placeholder: "EU" },
+    { key: "commodity_id", kind: "ref", ref: "commodities", noneLabel: "sfAllCrops" }, { key: "category_id", kind: "ref", ref: "commodity_categories", noneLabel: "sfAllCategories" },
+    { key: "code", kind: "code" }, { key: "title", kind: "localized", required: true }, { key: "description", kind: "localized", rows: 4 },
+    { key: "mandatory", kind: "bool", default: true }, { key: "authority", kind: "text" }, { key: "url", kind: "text", url: true, placeholder: "https://" },
+    { key: "sort_order", kind: "number", integer: true, default: 0 },
+  ],
+  plans: [
+    { key: "code", kind: "code", options: ["free", "premium", "organisation"] }, { key: "name", kind: "localized", required: true },
+    { key: "prices", kind: "prices" }, { key: "entitlements", kind: "json" }, { key: "provider_ids", kind: "json" },
+    { key: "sort_order", kind: "number", integer: true, default: 0 }, { key: "active", kind: "bool", default: true },
+  ],
 };
 
+/** Tables whose primary key is their code rather than an id. */
+const CODE_PK = new Set<AdminTable>(["units", "plans"]);
+
 type L = Record<string, string>;
-type Value = string | boolean | number[] | { en: string; fr: string };
+export type PriceRow = { currency: string; monthly: string; yearly: string };
+type Value = string | boolean | number[] | { en: string; fr: string } | PriceRow[];
 export type Draft = Record<string, Value>;
 export type Errors = Record<string, string>;
 
 const CODE_RE = /^[a-z0-9_]{1,40}$/;
 const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const DOTTED_RE = /^[a-z0-9_]+(\.[a-z0-9_]+)*$/;
 const URL_RE = /^https?:\/\/[^\s/]+\.[^\s]+$/i;
+const LOCALE_RE = /^[a-z]{2,3}(-[A-Z]{2})?$/;
+const DEST_RE = /^[A-Z]{2,3}$/; // a country (GH, US…) or a bloc like EU
+const AMOUNT_RE = /^\d{1,9}(\.\d{1,2})?$/;
 
 /** The form's starting values from a stored row (or defaults for a new one). Exported for tests. */
 export function draftFor(specs: FieldSpec[], row: Row | null, country: string): Draft {
@@ -107,7 +145,12 @@ export function draftFor(specs: FieldSpec[], row: Row | null, country: string): 
       case "number": d[s.key] = v == null ? (row ? "" : s.default != null ? String(s.default) : "") : String(Number(v)); break;
       case "months": case "weekdays": d[s.key] = ((v ?? []) as number[]).map(Number); break;
       case "tags": d[s.key] = ((v ?? []) as string[]).join(", "); break;
-      case "json": d[s.key] = JSON.stringify(v ?? {}, null, 2); break;
+      case "json": d[s.key] = s.anyValue && v == null ? "" : JSON.stringify(v ?? {}, null, 2); break;
+      case "prices": {
+        const m = (v ?? {}) as Record<string, { monthly?: string; yearly?: string }>;
+        d[s.key] = Object.entries(m).map(([currency, p]) => ({ currency, monthly: String(p.monthly ?? ""), yearly: String(p.yearly ?? "") }));
+        break;
+      }
       case "date": d[s.key] = v ? String(v).slice(0, 10) : ""; break;
       case "published": d[s.key] = row ? Boolean(v) : true; break;
       case "country": d[s.key] = row ? String(v ?? "") : country; break;
@@ -124,11 +167,27 @@ export function validate(specs: FieldSpec[], d: Draft): Errors {
   for (const s of specs) {
     const v = d[s.key];
     switch (s.kind) {
-      case "code": if (!(s.pattern === "slug" ? SLUG_RE : CODE_RE).test(String(v).trim())) e[s.key] = s.pattern === "slug" ? "sfSlugBad" : "sfCodeBad"; break;
-      case "text":
-        if (s.required && !String(v).trim()) e[s.key] = "sfRequired";
-        else if (s.url && String(v).trim() && !URL_RE.test(String(v))) e[s.key] = "pgUrlBad";
+      case "code":
+        if (s.options) { if (!s.options.includes(String(v))) e[s.key] = "sfRequired"; break; }
+        if (!(s.pattern === "slug" ? SLUG_RE : s.pattern === "dotted" ? DOTTED_RE : CODE_RE).test(String(v).trim())) e[s.key] = s.pattern === "slug" ? "sfSlugBad" : s.pattern === "dotted" ? "sfKeyBad" : "sfCodeBad";
         break;
+      case "text": {
+        const t = String(v).trim();
+        if (s.required && !t) e[s.key] = "sfRequired";
+        else if (s.url && t && !URL_RE.test(t)) e[s.key] = "pgUrlBad";
+        else if (s.pattern === "locale" && t && !LOCALE_RE.test(t)) e[s.key] = "sfLocaleBad";
+        else if (s.pattern === "destination" && t && !DEST_RE.test(t)) e[s.key] = "sfDestinationBad";
+        break;
+      }
+      case "prices": {
+        const rows = v as PriceRow[];
+        const seen = new Set<string>();
+        for (const r of rows) {
+          if (!/^[A-Z]{3}$/.test(r.currency) || seen.has(r.currency) || ![r.monthly, r.yearly].every((a) => !a.trim() || AMOUNT_RE.test(a.trim())) || (!r.monthly.trim() && !r.yearly.trim())) { e[s.key] = "sfPricesBad"; break; }
+          seen.add(r.currency);
+        }
+        break;
+      }
       case "localized": if (s.required && !(v as { en: string }).en.trim()) e[s.key] = "sfEnglishRequired"; break;
       case "select": case "ref": case "date": if ("required" in s && s.required && !String(v)) e[s.key] = "sfRequired"; break;
       case "number": {
@@ -136,9 +195,13 @@ export function validate(specs: FieldSpec[], d: Draft): Errors {
         if (!t) { if (s.required) e[s.key] = "sfRequired"; break; }
         const n = Number(t);
         if (!Number.isFinite(n) || (s.integer && !Number.isInteger(n)) || (s.positive && n <= 0) || (s.min != null && n < s.min) || (s.max != null && n > s.max)) e[s.key] = "sfNumberBad";
+        else if (s.atLeast && String(d[s.atLeast]).trim() && n < Number(d[s.atLeast])) e[s.key] = "sfBelowMinimum";
         break;
       }
-      case "json": try { const p = JSON.parse(String(v) || "{}"); if (!p || typeof p !== "object" || Array.isArray(p)) e[s.key] = "jsonObject"; } catch { e[s.key] = "sfJsonBad"; } break;
+      case "json": try {
+        const p = JSON.parse(String(v).trim() || (s.anyValue ? "null" : "{}"));
+        if (s.anyValue ? p === null : !p || typeof p !== "object" || Array.isArray(p)) e[s.key] = s.anyValue ? "sfRequired" : "jsonObject";
+      } catch { e[s.key] = "sfJsonBad"; } break;
       case "geo": {
         const la = String(d.lat).trim(), lo = String(d.lng).trim();
         if (!la && !lo) { if (s.required) e.geo = "sfGeoRequired"; break; }
@@ -167,7 +230,10 @@ export function bodyFor(specs: FieldSpec[], d: Draft, row: Row | null): Row {
       case "bool": out[s.key] = Boolean(v); break;
       case "months": case "weekdays": out[s.key] = [...(v as number[])].sort((a, b) => a - b); break;
       case "tags": out[s.key] = String(v).split(",").map((x) => x.trim()).filter(Boolean); break;
-      case "json": out[s.key] = JSON.parse(String(v) || "{}"); break;
+      case "json": out[s.key] = JSON.parse(String(v).trim() || (s.anyValue ? "null" : "{}")); break;
+      case "prices": out[s.key] = Object.fromEntries((v as PriceRow[]).map((r) => [r.currency, {
+        ...(r.monthly.trim() ? { monthly: Number(r.monthly).toFixed(2) } : {}), ...(r.yearly.trim() ? { yearly: Number(r.yearly).toFixed(2) } : {}),
+      }])); break;
       case "country": case "ref": case "select": case "date": case "text": out[s.key] = String(v).trim() || null; break;
       case "geo": out.lat = String(d.lat).trim() ? Number(d.lat) : null; out.lng = String(d.lng).trim() ? Number(d.lng) : null; break;
       case "published": {
@@ -209,7 +275,9 @@ export function SchemaForm({ table, row, onClose, onJson }: { table: AdminTable;
   const regions = useRegions(String(d.country_iso2 || "GH"));
   const set = (k: string, v: Value) => setD((x) => ({ ...x, [k]: v }));
   const err = (k: string) => (errors[k] ? <FieldError>{t(errors[k]!)}</FieldError> : null);
-  const label = (k: string) => t(`sf_${k}`);
+  // A table can word a field its own way (sf_<table>_<key>); otherwise the shared label is used.
+  const label = (k: string) => (t.has(`sf_${table}_${k}`) ? t(`sf_${table}_${k}` as "sfRequired") : t(`sf_${k}` as "sfRequired"));
+  const opt = (k: string, o: string) => (t.has(`sfOpt_${k}_${o}`) ? t(`sfOpt_${k}_${o}` as "sfRequired") : o);
   const hint = (k: string) => (t.has(`sfHint_${table}_${k}`) ? <p className="text-xs text-muted-fg">{t(`sfHint_${table}_${k}` as "sfRequired")}</p> : null);
   const name = (r: Row) => pick(field<L>(r, "name"), locale) || String(field(r, "code") ?? "");
   const refOptions = (ref: Ref): { value: string; label: string }[] => {
@@ -225,7 +293,7 @@ export function SchemaForm({ table, row, onClose, onJson }: { table: AdminTable;
     setErrors(e);
     if (Object.keys(e).length) { fb.error(t("frFix")); return; }
     const body = bodyFor(specs, d, row);
-    const pk = table === "units" ? "code" : "id";
+    const pk = CODE_PK.has(table) ? "code" : "id";
     const done = { onSuccess: () => { fb.success(row ? t("saved") : t("created")); onClose(); }, onError: (x: unknown) => fb.error(problem(x as never)) };
     if (row) muts.update.mutate({ id: String(field(row, pk)), body }, done); else muts.create.mutate(body, done);
   };
@@ -235,15 +303,25 @@ export function SchemaForm({ table, row, onClose, onJson }: { table: AdminTable;
     const v = d[s.key];
     switch (s.kind) {
       case "code":
+        if (s.options) return (
+          <div key={s.key} className="space-y-1"><Label htmlFor={id}>{label(s.key)}</Label>
+            <select id={id} className={select} value={String(v)} disabled={Boolean(row)} onChange={(e) => set(s.key, e.target.value)} aria-invalid={Boolean(errors[s.key])}>
+              <option value="">{t("sfChoose")}</option>
+              {s.options.map((o) => <option key={o} value={o}>{opt(s.key, o)}</option>)}
+            </select>{row ? <p className="text-xs text-muted-fg">{t("sfCodeLocked")}</p> : hint(s.key)}{err(s.key)}</div>
+        );
         return (
           <div key={s.key} className="space-y-1"><Label htmlFor={id}>{label(s.key)}</Label>
             <Input id={id} className="font-mono" value={String(v)} disabled={Boolean(row)} aria-invalid={Boolean(errors[s.key])}
-              onChange={(e) => set(s.key, s.pattern === "slug" ? e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-") : e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "_"))} />
+              onChange={(e) => set(s.key, s.pattern === "slug" ? e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-") : s.pattern === "dotted" ? e.target.value.toLowerCase().replace(/[^a-z0-9_.]/g, "_") : e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "_"))} />
             {row ? <p className="text-xs text-muted-fg">{t("sfCodeLocked")}</p> : hint(s.key)}{err(s.key)}</div>
         );
       case "text":
-        return <div key={s.key} className="space-y-1"><Label htmlFor={id}>{label(s.key)}{s.required ? "" : ` ${t("pdOptional")}`}</Label>
-          <Input id={id} type={s.url ? "url" : "text"} value={String(v)} placeholder={s.placeholder} onChange={(e) => set(s.key, e.target.value)} aria-invalid={Boolean(errors[s.key])} />{hint(s.key)}{err(s.key)}</div>;
+        return <div key={s.key} className={`space-y-1${s.rows ? " sm:col-span-full" : ""}`}><Label htmlFor={id}>{label(s.key)}{s.required ? "" : ` ${t("pdOptional")}`}</Label>
+          {s.rows
+            ? <textarea id={id} rows={s.rows} className={area} value={String(v)} placeholder={s.placeholder} onChange={(e) => set(s.key, e.target.value)} aria-invalid={Boolean(errors[s.key])} />
+            : <Input id={id} type={s.url ? "url" : "text"} value={String(v)} placeholder={s.placeholder} onChange={(e) => set(s.key, e.target.value)} aria-invalid={Boolean(errors[s.key])} />}
+          {hint(s.key)}{err(s.key)}</div>;
       case "number":
         return <div key={s.key} className="space-y-1"><Label htmlFor={id}>{label(s.key)}{s.required ? "" : ` ${t("pdOptional")}`}</Label>
           <Input id={id} inputMode="decimal" value={String(v)} onChange={(e) => set(s.key, e.target.value)} aria-invalid={Boolean(errors[s.key])} />{hint(s.key)}{err(s.key)}</div>;
@@ -257,13 +335,13 @@ export function SchemaForm({ table, row, onClose, onJson }: { table: AdminTable;
       case "select":
         return <div key={s.key} className="space-y-1"><Label htmlFor={id}>{label(s.key)}</Label>
           <select id={id} className={select} value={String(v)} onChange={(e) => set(s.key, e.target.value)} aria-invalid={Boolean(errors[s.key])}>
-            <option value="">{t("sfChoose")}</option>
-            {s.options.map((o) => <option key={o} value={o}>{t.has(`sfOpt_${s.key}_${o}`) ? t(`sfOpt_${s.key}_${o}` as "sfRequired") : o}</option>)}
+            <option value="">{s.noneLabel ? t(s.noneLabel as "sfRequired") : t("sfChoose")}</option>
+            {s.options.map((o) => <option key={o} value={o}>{opt(s.key, o)}</option>)}
           </select>{hint(s.key)}{err(s.key)}</div>;
       case "ref":
-        return <div key={s.key} className="space-y-1"><Label htmlFor={id}>{label(s.key)}{s.required ? "" : ` ${t("pdOptional")}`}</Label>
+        return <div key={s.key} className="space-y-1"><Label htmlFor={id}>{label(s.key)}{s.required || s.noneLabel ? "" : ` ${t("pdOptional")}`}</Label>
           <select id={id} className={select} value={String(v)} onChange={(e) => set(s.key, e.target.value)} aria-invalid={Boolean(errors[s.key])}>
-            <option value="">{s.required ? t("sfChoose") : t("sfNone")}</option>
+            <option value="">{s.required ? t("sfChoose") : s.noneLabel ? t(s.noneLabel as "sfRequired") : t("sfNone")}</option>
             {refOptions(s.ref).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </select>{hint(s.key)}{err(s.key)}</div>;
       case "country":
@@ -310,6 +388,29 @@ export function SchemaForm({ table, row, onClose, onJson }: { table: AdminTable;
       case "json":
         return <div key={s.key} className="space-y-1 sm:col-span-full"><Label htmlFor={id}>{label(s.key)}</Label>
           <textarea id={id} rows={6} spellCheck={false} className={`${area} font-mono text-xs`} value={String(v)} onChange={(e) => set(s.key, e.target.value)} aria-invalid={Boolean(errors[s.key])} />{hint(s.key)}{err(s.key)}</div>;
+      case "prices": {
+        const rows = v as PriceRow[];
+        const put = (i: number, patch: Partial<PriceRow>) => set(s.key, rows.map((r, k) => (k === i ? { ...r, ...patch } : r)));
+        return (
+          <fieldset key={s.key} className="space-y-2 sm:col-span-full">
+            <legend className="mb-1 text-sm font-medium">{label(s.key)}</legend>
+            {rows.length === 0 ? <p className="text-sm text-muted-fg">{t("sfPricesNone")}</p> : null}
+            {rows.map((r, i) => (
+              <div key={i} className="grid grid-cols-[5rem_1fr_1fr_auto] items-end gap-2">
+                <div className="space-y-1"><Label htmlFor={`${id}-${i}-cur`}>{t("sfCurrency")}</Label>
+                  <Input id={`${id}-${i}-cur`} className="font-mono" maxLength={3} value={r.currency} placeholder="GHS" onChange={(e) => put(i, { currency: e.target.value.toUpperCase().replace(/[^A-Z]/g, "") })} /></div>
+                <div className="space-y-1"><Label htmlFor={`${id}-${i}-m`}>{t("sfMonthly")}</Label>
+                  <Input id={`${id}-${i}-m`} inputMode="decimal" value={r.monthly} onChange={(e) => put(i, { monthly: e.target.value })} /></div>
+                <div className="space-y-1"><Label htmlFor={`${id}-${i}-y`}>{t("sfYearly")}</Label>
+                  <Input id={`${id}-${i}-y`} inputMode="decimal" value={r.yearly} onChange={(e) => put(i, { yearly: e.target.value })} /></div>
+                <Button type="button" variant="ghost" size="sm" aria-label={t("sfRemoveCurrency", { currency: r.currency || "—" })} onClick={() => set(s.key, rows.filter((_, k) => k !== i))}><X className="size-4" /></Button>
+              </div>
+            ))}
+            <Button type="button" variant="outline" size="sm" onClick={() => set(s.key, [...rows, { currency: "", monthly: "", yearly: "" }])}>{t("sfAddCurrency")}</Button>
+            <p className="text-xs text-muted-fg">{t("sfPricesHint")}</p>{err(s.key)}
+          </fieldset>
+        );
+      }
       case "geo":
         return (
           <fieldset key="geo" className="grid gap-3 sm:col-span-full sm:grid-cols-2">
@@ -335,6 +436,8 @@ export function SchemaForm({ table, row, onClose, onJson }: { table: AdminTable;
             </div>
           </div>
           <Dialog.Description className="px-5 pt-3 text-sm text-muted-fg">{t(`sfIntro_${table}` as "sfRequired")}</Dialog.Description>
+          {table === "export_requirements" && row && field<boolean>(row, "fromPack")
+            ? <p className="mx-5 mt-3 rounded-xl border border-border bg-muted px-3 py-2 text-sm">{t("sfFromPack")}</p> : null}
           <div className="grid gap-4 overflow-y-auto px-5 py-4 sm:grid-cols-2">{specs.map(render)}</div>
           <div className="flex justify-end gap-2 border-t border-border px-5 py-4">
             <Dialog.Close asChild><Button variant="ghost" size="sm">{t("cancel")}</Button></Dialog.Close>
