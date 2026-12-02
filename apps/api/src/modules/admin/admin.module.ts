@@ -58,6 +58,17 @@ const KNOWLEDGE = new Set(["crop_guides", "pest_diseases", "fertiliser_products"
 const REVIEWABLE = new Set(["crop_guides", "pest_diseases", "fertiliser_rules"]);
 const ADMIN_ONLY = new Set(["plans", "commission_rules", "units", "notification_templates", "export_requirements"]);
 
+/** Shapes the knowledge summary (exported for tests): every reviewable table appears, even with nothing in it. */
+export function knowledgeSummaryOf(country: string | null, counts: { tbl: string; published: string; drafts: string; awaiting: string }[],
+  waiting: { tbl: string; id: string; label: Record<string, string>; status: string; updated_at: Date; version: number }[]) {
+  const by = new Map(counts.map((c) => [c.tbl, c]));
+  return {
+    country,
+    tables: [...REVIEWABLE].map((t) => ({ table: t, published: Number(by.get(t)?.published ?? 0), drafts: Number(by.get(t)?.drafts ?? 0), awaitingSignOff: Number(by.get(t)?.awaiting ?? 0) })),
+    awaiting: waiting.map((w) => ({ table: w.tbl, id: w.id, label: w.label ?? {}, status: w.status, updatedAt: w.updated_at.toISOString(), version: w.version })),
+  };
+}
+
 export const ALL_ROLES = ["farmer", "trader", "consumer", "researcher", "student", "policymaker", "enumerator", "agronomist", "org_admin", "admin"] as const;
 /** What an org admin may hand out: everyday roles plus field enumerators. Staff above that are granted by an admin. */
 export const ORG_ADMIN_ASSIGNABLE = ["farmer", "trader", "consumer", "researcher", "student", "policymaker", "enumerator"] as const;
@@ -226,6 +237,26 @@ export class AdminService {
     await this.audit.record({ actorId: actor.id, action: `knowledge.${table}.reviewed`, entity: table, entityId: id, data: { version: (row as { version: number }).version, note: d.note } });
     void refreshWebContent(); // a signed-off guide or pest entry goes live on the public pages now
     return row;
+  }
+
+  /**
+   * The agronomist's desk: per knowledge table, how much is live, how much is still a draft and how much waits for
+   * sign-off, plus the most recently edited entries that wait. Agronomists and org admins see their own country.
+   */
+  async knowledgeSummary(actor: AuthUser) {
+    const country = actor.role === "admin" ? null : actor.country;
+    const rows = `SELECT 'crop_guides' AS tbl, g.id, g.title AS label, g.status, g.reviewed_at, g.updated_at, g.version FROM crop_guides g WHERE ($1::char(2) IS NULL OR g.country_iso2 = $1)
+       UNION ALL SELECT 'pest_diseases', p.id, p.name, p.status, p.reviewed_at, p.updated_at, p.version FROM pest_diseases p WHERE ($1::char(2) IS NULL OR p.country_iso2 = $1)
+       UNION ALL SELECT 'fertiliser_rules', f.id, c.name, f.status, f.reviewed_at, f.updated_at, f.version FROM fertiliser_rules f JOIN commodities c ON c.id = f.commodity_id
+         WHERE ($1::char(2) IS NULL OR f.country_iso2 = $1)`;
+    const [counts, waiting] = await Promise.all([
+      this.sql.many<{ tbl: string; published: string; drafts: string; awaiting: string }>(
+        `SELECT tbl, count(*) FILTER (WHERE status = 'published') AS published, count(*) FILTER (WHERE status = 'draft') AS drafts,
+                count(*) FILTER (WHERE status <> 'archived' AND reviewed_at IS NULL) AS awaiting FROM (${rows}) k GROUP BY tbl`, [country]),
+      this.sql.many<{ tbl: string; id: string; label: Record<string, string>; status: string; updated_at: Date; version: number }>(
+        `SELECT tbl, id, label, status, updated_at, version FROM (${rows}) k WHERE status <> 'archived' AND reviewed_at IS NULL ORDER BY updated_at DESC LIMIT 10`, [country]),
+    ]);
+    return knowledgeSummaryOf(country, counts, waiting);
   }
 
   async revisions(actor: AuthUser, table: string, id: string) {
@@ -423,10 +454,13 @@ export class AdminController {
   @Roles("agronomist", "admin") @Post("knowledge/:table/:id/review") @HttpCode(200) @ApiOperation({ operationId: "admin_knowledge_review" })
   review(@CurrentUser() u: AuthUser, @Param("table") t: string, @Param("id", ParseUUIDPipe) id: string, @Body() b: ReviewDto) { return this.a.review(u, t, id, b); }
 
+  @Get("knowledge/summary") @ApiOperation({ operationId: "admin_knowledge_summary" })
+  knowledgeSummary(@CurrentUser() u: AuthUser) { return this.a.knowledgeSummary(u); }
+
   @Get("knowledge/:table/:id/revisions") @ApiOperation({ operationId: "admin_knowledge_revisions" })
   revisions(@CurrentUser() u: AuthUser, @Param("table") t: string, @Param("id", ParseUUIDPipe) id: string) { return this.a.revisions(u, t, id); }
 
-  @Roles("admin") @Get("models") @ApiOperation({ operationId: "admin_models" })
+  @Roles("admin", "agronomist") @Get("models") @ApiOperation({ operationId: "admin_models" })
   models() { return this.a.models(); }
 
   @Roles("admin") @Get("audit-log") @ApiOperation({ operationId: "admin_audit_log" })

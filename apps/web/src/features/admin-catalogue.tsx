@@ -15,6 +15,7 @@ import { FaqForm } from "./admin-faq";
 import { SchemaForm, SCHEMAS } from "./admin-schema-form";
 import { PestForm } from "./admin-pest";
 import { Button, Card, FieldError, Input, Label, Skeleton } from "@/components/ui/primitives";
+import { useMe } from "@/lib/api/queries";
 import { ADMIN_TABLES, field, KNOWLEDGE_TABLES, REVISION_TABLES, useAdminTable, useKnowledgeReview, useRevisions, useTableMutations, type AdminTable, type Row } from "@/lib/api/admin";
 import { relativeTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -52,11 +53,19 @@ const cell = (v: unknown, locale: string) => {
 
 /** /admin/catalogue: generic, allow-listed table editor. The API scopes rows by country for org admins. */
 export function CatalogueEditor() {
+  const me = useMe();
+  if (me.isPending) return <Skeleton className="h-96" />;
+  return <Catalogue role={me.data?.role} />;
+}
+
+function Catalogue({ role }: { role: string | undefined }) {
   const t = useTranslations("adm");
   const locale = useLocale();
-  const [f, setF] = useQueryStates({ table: parseAsStringLiteral(ADMIN_TABLES).withDefault("commodities"), q: parseAsString.withDefault("") });
+  const [f, setF] = useQueryStates({ table: parseAsStringLiteral(ADMIN_TABLES), q: parseAsString.withDefault("") });
   const [q, setQ] = useState(f.q);
-  const table = f.table as AdminTable;
+  // Agronomists may only open the knowledge tables (the API refuses the rest), so they only see those.
+  const tables: readonly AdminTable[] = role === "agronomist" ? KNOWLEDGE_TABLES : ADMIN_TABLES;
+  const table = (f.table && tables.includes(f.table) ? f.table : tables[0]!) as AdminTable;
   const list = useAdminTable(table, f.q);
   const rows = (list.data?.pages.flatMap((p) => p.data) ?? []) as Row[];
   const cols = columnsFor(rows);
@@ -86,7 +95,7 @@ export function CatalogueEditor() {
       <div className="flex flex-wrap items-end gap-3">
         <label className="flex flex-col gap-1 text-xs font-medium text-muted-fg">{t("table")}
           <select value={table} onChange={(e) => { setQ(""); void setF({ table: e.target.value as AdminTable, q: null }); }} className="h-10 rounded-xl border border-border bg-background px-3 font-mono text-sm text-foreground">
-            {ADMIN_TABLES.map((x) => <option key={x} value={x}>{x}</option>)}
+            {tables.map((x) => <option key={x} value={x}>{x}</option>)}
           </select>
         </label>
         <form role="search" onSubmit={(e) => { e.preventDefault(); void setF({ q: q.trim() || null }); }} className="relative min-w-60 flex-1">
